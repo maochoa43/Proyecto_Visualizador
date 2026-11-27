@@ -19,7 +19,7 @@ archivo `ficha.yaml`.
 3. El programa pregunta los datos uno por uno: código (te sugiere el siguiente
    número libre del cuaderno), descripción para la carpeta, nombre de la
    reacción, fecha, producto esperado, reactivos, solvente, atmósfera,
-   temperatura, tiempo, estado y comentarios.
+   temperatura, tiempo, rendimiento, estado y comentarios.
 4. Al final muestra un resumen y pregunta `¿Guardar? (s/n)`. Si respondés `s`,
    crea la carpeta de la reacción con `RMN/`, `CGMS/` y `otros/`, y dentro el
    archivo `ficha.yaml` en UTF-8.

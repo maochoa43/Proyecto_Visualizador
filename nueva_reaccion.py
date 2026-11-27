@@ -76,10 +76,8 @@ def a_texto(valor):
 ESTADOS = [
     "planificada",
     "en curso",
-    "finalizada",
-    "purificada",
-    "con problemas",
-    "abandonada",
+    "completada",
+    "fallida",
 ]
 ESTADO_POR_DEFECTO = "en curso"
 
@@ -376,8 +374,9 @@ def mostrar_resumen(d):
     print("Atmósfera:    %s" % d["atmosfera"])
     print("Temperatura:  %s" % (d["temperatura"] or "-"))
     print("Tiempo:       %s" % (d["tiempo"] or "-"))
+    print("Rendimiento:  %s" % (d["rendimiento"] or "-"))
     print("Estado:       %s" % d["estado"])
-    print("Otro:         %s" % (d["otro"] or "-"))
+    print("Otro/coment.: %s" % (d["otro_comentario"] or "-"))
     print("=" * 56)
 
 
@@ -413,8 +412,9 @@ def construir_yaml(d):
         "atmosfera: " + yq(d["atmosfera"]),
         "temperatura: " + yq(d["temperatura"]),
         "tiempo: " + yq(d["tiempo"]),
+        "rendimiento: " + yq(d["rendimiento"]),
         "estado: " + yq(d["estado"]),
-        "otro: " + yq(d["otro"]),
+        "otro_comentario: " + yq(d["otro_comentario"]),
     ]
     return "\n".join(lineas) + "\n"
 
@@ -475,8 +475,9 @@ def main():
     atmosfera = pedir_atmosfera()
     temperatura = leer("Temperatura (Enter para saltear): ").strip()
     tiempo = leer("Tiempo (Enter para saltear): ").strip()
+    rendimiento = leer("Rendimiento (Enter para saltear): ").strip()
     estado = pedir_estado()
-    otro = leer("Otro / comentario (Enter para saltear): ").strip()
+    otro_comentario = leer("Otro / comentario (Enter para saltear): ").strip()
 
     datos = {
         "codigo": codigo,
@@ -492,8 +493,9 @@ def main():
         "atmosfera": atmosfera,
         "temperatura": temperatura,
         "tiempo": tiempo,
+        "rendimiento": rendimiento,
         "estado": estado,
-        "otro": otro,
+        "otro_comentario": otro_comentario,
     }
 
     mostrar_resumen(datos)
