@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Datos de reacciones: se respaldan aparte, no van a GitHub
+Reacciones/
+Reacciones_prueba/
+
+# Archivos de Windows / del sistema
+Thumbs.db
+desktop.ini
+*.tmp
+.DS_Store
