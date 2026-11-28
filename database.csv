@@ -1,7 +1,7 @@
 nombre,smiles,sinonimos
-2BromoBenzenosulfonilo_Cl,O=S(=O)(Cl)c1ccccc1Br,"2-Bromobenzenesulfonyl chloride;2-Bromobenzenesulphonyl chloride;2-Bromobenzene-1-Sulfonyl Chloride;2-bromosulfonyl chloride;Benzenesulfonyl chloride, 2-bromo-;2-bromophenylsulfonyl chloride;o-bromobenzenesulfonyl chloride;2-bromobenzenesulfonylchloride"
+cloruro de 2-bromobencenosulfonilo,O=S(=O)(Cl)c1ccccc1Br,"2BromoBenzenosulfonilo_Cl;2 bromo benzenesulphenyl chloride;2-Bromobenzenesulfonyl chloride;2-Bromobenzenesulphonyl chloride;2-Bromobenzene-1-Sulfonyl Chloride;2-bromosulfonyl chloride;Benzenesulfonyl chloride, 2-bromo-;2-bromophenylsulfonyl chloride;o-bromobenzenesulfonyl chloride;2-bromobenzenesulfonylchloride"
 2Bromo4CF3Benzenosulfonilo_Cl,O=S(=O)(Cl)c1ccc(C(F)(F)F)cc1Br,"2-Bromo-4-(trifluoromethyl)benzenesulfonyl chloride;2-Bromo-4-(trifluoromethyl)benzene-1-sulfonyl chloride;2-bromo-4-(trifluoromethyl)benzene sulphonyl chloride;2-bromo-4-(trifluoromethyl)benzenesulfonylchloride;2-Bromo-4-(trifluoromethyl)benzene-1-sulfonylchloride;Benzenesulfonyl chloride, 2-bromo-4-(trifluoromethyl)-;2-Bromo-4-(trifluoromethyl)phenylsulfonyl chloride;2-bromo-4-(trifluoromethyl)benzenesulphonyl chloride"
-2_5DicloroBenzenosulfonilo_Cl,O=S(=O)(Cl)c1cc(Cl)ccc1Cl,"2,5-Dichlorobenzenesulfonyl chloride;Benzenesulfonyl chloride, 2,5-dichloro-;2,5-Dichlorobenzenesulphonyl chloride;2,5-Dichlorobenzene-1-Sulfonyl Chloride;2,5-dichlorobenzenesulfonylchloride;2,5-dichlorophenylsulfonyl chloride;(2,5-dichlorophenyl)chlorosulfone;2,5-dichloro-benzenesulfonyl chloride"
+"cloruro de 2,5-diclorobencenosulfonilo",O=S(=O)(Cl)c1cc(Cl)ccc1Cl,"2_5DicloroBenzenosulfonilo_Cl;2,5 dicloro benzenesulphonamide chloride;2,5-Dichlorobenzenesulfonyl chloride;Benzenesulfonyl chloride, 2,5-dichloro-;2,5-Dichlorobenzenesulphonyl chloride;2,5-Dichlorobenzene-1-Sulfonyl Chloride;2,5-dichlorobenzenesulfonylchloride;2,5-dichlorophenylsulfonyl chloride;(2,5-dichlorophenyl)chlorosulfone;2,5-dichloro-benzenesulfonyl chloride"
 2CloroBenzenosulfonilo_Cl,O=S(=O)(Cl)c1ccccc1Cl,"2-Chlorobenzenesulfonyl chloride;2-Chlorobenzenesulphonyl chloride;Benzenesulfonyl chloride, 2-chloro-;o-Chlorobenzenesulfonyl chloride;o-Chlorobenzenesulfochloride;orthochlorobenzol sulfochloride;2-Chlorobenzene-1-Sulfonyl Chloride;2-chlorobenzenesulfonylchloride"
 2Cloro4FluorBenzenosulfonilo_Cl,O=S(=O)(Cl)c1ccc(F)cc1Cl,"2-Chloro-4-Fluorobenzene-1-Sulfonyl Chloride;2-Chloro-4-fluorobenzenesulfonyl chloride;2-Chloro-4-fluorobenzenesulphonyl chloride;Benzenesulfonyl chloride, 2-chloro-4-fluoro-;chloro(2-chloro-4-fluorophenyl)sulfone;2-Chloro-4-Fluorobenezesulfonyl Chloride;2-chloro-4-fluorophenylsulfonyl chloride;2-Chloro-4-flourobenzenesulfonyl chloride"
 4BromoAnilina,Nc1ccc(Br)cc1,"4-Bromoaniline;4-Bromobenzenamine;Benzenamine, 4-bromo-;p-Bromophenylamine;Aniline, p-bromo-;4-Bromobenzeneamine;4-Bromo-aniline;parabromoaniline"
@@ -55,28 +55,23 @@ BetaTetralona,O=C2CCc1ccccc1C2,"beta-Tetralone;1,2,3,4-Tetrahydro-2-naphthalenon
 4BromoAcetofenona,CC(=O)c1ccc(Br)cc1,"4'-Bromoacetophenone;1-(4-Bromophenyl)ethanone;p-Bromoacetophenone;Ethanone, 1-(4-bromophenyl)-;Methyl p-bromophenyl ketone;Acetophenone, 4'-bromo-;1-(4-bromophenyl)ethan-1-one;1-Acetyl-4-bromobenzene"
 4NitroAcetofenona,CC(=O)c1ccc(N(=O)=O)cc1,"1-(4-Nitrophenyl)ethanone;p-Acetylnitrobenzene;Ethanone, 1-(4-nitrophenyl)-;p-Nitrophenyl methyl ketone;Methyl-p-nitrophenyl ketone;4-Acetylnitrobenzene;1-Acetyl-4-nitrobenzene;4-nitrophenyl methyl ketone"
 p-cianoAcetofenona,CC(=O)c1ccc(C#N)cc1,4'-Cyanoacetophenone;4-Cyanoacetophenone;Paracyanoacetophenone;4-Cyanophenyl methyl ketone;4-Cyano acetophenone;para-cyanoacetophenone;1-(4-Cyanophenyl)ethanone;Paracyano
-4metilAcetofenona,CC(=O)c1ccc(C)cc1,"4'-Methylacetophenone;p-Methylacetophenone;p-Methyl acetophenone;Ethanone, 1-(4-methylphenyl)-;Acetophenone, 4'-methyl-;4-Methylphenyl methyl ketone;1-(4-Methylphenyl)ethan-1-one;1-(4-Methylphenyl)ethanone"
+4-metilacetofenona,CC(=O)c1ccc(C)cc1,"p-metilacetofenona;4'-Methylacetophenone;p-Methylacetophenone;p-Methyl acetophenone;Ethanone, 1-(4-methylphenyl)-;Acetophenone, 4'-methyl-;4-Methylphenyl methyl ketone;1-(4-Methylphenyl)ethan-1-one;1-(4-Methylphenyl)ethanone"
 2metiltioCiclohexanona,CSC1CCCCC1=O,2-(Methylthio)cyclohexanone;2-(methylsulfanyl)cyclohexan-1-one;2-methylsulfanylcyclohexan-1-one;alpha-methylthiocyclohexanone;2-methylsulfanylcyclohexanone;2-(Methylthio)cyclohexan-1-one;2metiltiociclohexanona;2 metiltiociclohexanona
 2FluorCiclohexanona,CC(=O)C1CCC(F)CC1,1-(4-fluorocyclohexyl)ethan-1-one;1-(4-fluorocyclohexyl)ethanone;2fluorciclohexanona;2 fluorciclohexanona
 MetilVinilCetona,C=CC(C)=O,"Vinyl methyl ketone;Methylene acetone;Methylvinylketon;Methyl ethenyl ketone;Methylvinyl ketone;Methylvinylketone;Acetone, methylene-;Ketone, methyl vinyl"
 Cicloheptanona,O=C1CCCCCC1,Ketocycloheptane;Ketoheptamethylene;cycloheptanon;cycloheptan-1-one;cyclo-heptanone;cicloheptanona
 2AminoAcetofenona,CC(=O)c1ccccc1N,"1-(2-Aminophenyl)ethanone;o-Aminoacetylbenzene;1-(2-Aminophenyl)Ethan-1-One;1-Acetyl-2-aminobenzene;Ethanone, 1-(2-aminophenyl)-;1-(2-aminophenyl)-ethanone;o-Aminophenyl methyl ketone;1-(2-amino-phenyl)-ethanone"
 Carbonato de potasio,C(=O)([O-])[O-].[K+].[K+],
-"1,3 dibromo propano",BrCCCBr,dibromopropane;1-3 dibromopropane;1-3-dibromopropane;1-3 dibromopropyl"
+"1,3 dibromo propano",BrCCCBr,dibromopropane;1-3 dibromopropane;1-3-dibromopropane;1-3 dibromopropyl
 indol,C1=CC=C2C(=C1)C=CN2,"Indole, 3-Benzopyrrole, 1-benzazole;indole;1H-Indole;2,3-Benzopyrrole;Indol;Benzopyrrole;1-Benzo(b)pyrrole;1-H-indole"
-2-bromoaniline,C1=CC=C(C(=C1)N)Br,"o-Bromoaniline;o-Aminobromobenzene;2-bromobenzenamine;2-bromophenylamine;2-bromo-aniline;ortho-bromoaniline"
-anilina,C1=CC=C(C=C1)N,"Huile D'aniline;D'aniline;Aniline and homologs;Aniline and homologues;8-aniline;Aniline(13c6);Aniline, ACS  Grade;aniline--nitric acid (1/1)"
-2-bromoanilina,C1=CC=C(C(=C1)N)Br,"2 bromo anilina;2 bromoaniline;2-bromo-anilina;o-Bromoaniline;o-bromoanilina;o-Aminobromobenzene;2-bromobenzenamine;2-bromophenylamine;2-bromo-aniline;ortho-bromoaniline"
-aniline,C1=CC=C(C=C1)N,"Huile D'aniline;D'aniline;Aniline and homologs;Aniline and homologues;8-aniline;Aniline(13c6);Aniline, ACS  Grade;aniline--nitric acid (1/1)"
+anilina,C1=CC=C(C=C1)N,"aniline;Huile D'aniline;D'aniline;Aniline and homologs;Aniline and homologues;8-aniline;Aniline(13c6);Aniline, ACS  Grade;aniline--nitric acid (1/1)"
+2-bromoanilina,C1=CC=C(C(=C1)N)Br,2 bromo anilina;2 bromoaniline;2-bromo-anilina;o-Bromoaniline;o-bromoanilina;o-Aminobromobenzene;2-bromobenzenamine;2-bromophenylamine;2-bromo-aniline;ortho-bromoaniline
 NBS,C1CC(=O)N(C1=O)Br,"n-bromobutanimide;N-Bromosuccinimide;N-bromosuccinimida;1-Bromopyrrolidine-2,5-dione;Succinbromide;N-Bromosuccimide;1-Bromo-2,5-pyrrolidinedione;2,5-Pyrrolidinedione, 1-bromo-;Succinimide, N-bromo-"
 terbutoxido de potasio,CC(C)(C)[O-].[K+],
 "2,5-dichloro-N-(thiazol-2-yl)benzenesulfonamide",C1=CC(=C(C=C1Cl)S(=O)(=O)NC2=NC=CS2)Cl,"2,5-dichloro-N-(1,3-thiazol-2-yl)benzenesulfonamide;2,5-Dichloro-N-thiazol-2-yl-benzenesulfonamide;25dichloroN(thiazol2yl)benzenesulfonamide;2,5-dichloro-N-(thiazol-2-yl)benzenesulfonamide"
-"2,5 dicloro benzenesulphonamide chloride",O=S(=O)(Cl)c1cc(Cl)ccc1Cl,
 2aminothiazole,C1=CSC(=N1)N,"aminothiazole;2-Thiazolamine;2-Thiazolylamine;2-Thiazylamine;Aminothiazol;Aminotiazol;Aminothiazolum;Thiazole, 2-amino-"
 2fenilindol,C1=CC=C(C=C1)C2=CC3=CC=CC=C3N2,"2-Phenylindole;1H-Indole, 2-phenyl-;Indole, 2-phenyl-;alpha-Phenylindole;1H-Indole, 2-phenyl;Phenylindole;2-phenylindol;.alpha.-Phenylindole"
 2-bromo-N-(1H-pyrazol-5-yl)benzenesulfonamide,C1=CC=C(C(=C1)S(=O)(=O)NC2=CC=NN2)Br,
-2 bromo benzenesulphenyl chloride,O=S(=O)(Cl)c1ccccc1Br,
 1H-pyrazol-5-amine,C1=C(NN=C1)N,Pyrazol-3-ylamine;1H-pyrazol-5-amine;1H-Pyrazol-3-amine;1H-Pyrazole-5-amine;2H-pyrazol-3-ylamine;3-Pyrazolamine;1H-Pyrazolamine;1H-pyrazole-3-amine
 yodo solido,II,
 NaOH,[OH-].[Na+],Hydroxyde de sodium;Natriumhydroxyde;Sodium(hydroxyde de);Natrii hydroxydum;NaOH;hydroxyl sodium;Sodium hydroxide (NaOH);Caustic soda
-p-metilacetofenona,CC(=O)c1ccc(C)cc1,
