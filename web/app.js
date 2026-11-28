@@ -32,8 +32,19 @@ function ordenar(lista, criterio) {
   return copia;
 }
 
+function direccionDetalle(r) {
+  return "/reaccion?c=" + encodeURIComponent(r.carpeta);
+}
+
 function fila(r) {
-  const tr = crear("tr");
+  const tr = crear("tr", "fila-reaccion");
+  const href = direccionDetalle(r);
+  // Clic en cualquier parte de la fila abre el detalle; Ctrl/Cmd+clic, en otra pestaña.
+  tr.addEventListener("click", evento => {
+    if (evento.target.closest("a")) return;     // el enlace del código ya se encarga
+    if (evento.ctrlKey || evento.metaKey) window.open(href, "_blank");
+    else window.location.href = href;
+  });
 
   const tdImg = crear("td", "esquema");
   if (r.imagen) {
@@ -47,7 +58,10 @@ function fila(r) {
   }
   tr.appendChild(tdImg);
 
-  const tdCodigo = crear("td", "codigo", r.codigo || r.carpeta);
+  const tdCodigo = crear("td", "codigo");
+  const enlace = crear("a", "", r.codigo || r.carpeta);
+  enlace.href = href;
+  tdCodigo.appendChild(enlace);
   if (r.errores.length || r.avisos.length) {
     const esError = r.errores.length > 0;
     const marca = crear("span", esError ? "marca error" : "marca aviso", "⚠");

@@ -17,6 +17,7 @@ import sys
 import unicodedata
 
 import yaml
+import calculos
 import database_reactivos as db
 import plantillas
 from abreviaturas import abreviar
@@ -79,51 +80,20 @@ def lineas_html(datos, otros_reactivos):
     return lineas
 
 
-def _numero(valor):
-    """Convierte '1,5' o 1.5 a float; devuelve None si no hay numero."""
-    if valor is None:
-        return None
-    if isinstance(valor, (int, float)):
-        return float(valor)
-    encontrado = re.search(r"-?\d+(?:\.\d+)?", str(valor).strip().replace(",", "."))
-    return float(encontrado.group()) if encontrado else None
-
-
-def _fraccion_rendimiento(valor):
-    if valor is None:
-        return None
-    texto = str(valor)
-    numero = _numero(texto)
-    if numero is None:
-        return None
-    if "%" in texto or numero > 1:
-        numero = numero / 100.0
-    return max(0.0, min(numero, 1.0))
-
-
 def _fmt(valor):
     return "-" if valor is None else "%g" % valor
 
 
 def lineas_calculo(datos):
     """Reactivos con eq/mmol, limitante y mmol de producto (estequiometria 1:1)."""
-    lineas = []
-    escala = None
-    limitante = None
-    for reactivo in datos.get("reactivos") or []:
-        nombre = ascii_(reactivo.get("nombre", ""))
-        eq = _numero(reactivo.get("equivalentes"))
-        mmol = _numero(reactivo.get("mmol"))
-        lineas.append("Reactivo: %s -- %s eq, %s mmol" % (nombre, _fmt(eq), _fmt(mmol)))
-        if eq and eq > 0 and mmol is not None:
-            relacion = mmol / eq
-            if escala is None or relacion < escala:
-                escala = relacion
-                limitante = nombre
-
-    fraccion = _fraccion_rendimiento(datos.get("rendimiento"))
-    if limitante is not None:
-        lineas.append("Limitante: %s (%s mmol)" % (limitante, _fmt(escala)))
+    calculo = calculos.estequiometria(datos)
+    lineas = ["Reactivo: %s -- %s eq, %s mmol"
+              % (ascii_(r["nombre"]), _fmt(r["equivalentes"]), _fmt(r["mmol"]))
+              for r in calculo["reactivos"]]
+    escala = calculo["escala"]
+    fraccion = calculo["fraccion"]
+    if calculo["limitante"] is not None:
+        lineas.append("Limitante: %s (%s mmol)" % (ascii_(calculo["limitante"]), _fmt(escala)))
     if fraccion is None:
         lineas.append("Rendimiento: -")
     elif escala is None:

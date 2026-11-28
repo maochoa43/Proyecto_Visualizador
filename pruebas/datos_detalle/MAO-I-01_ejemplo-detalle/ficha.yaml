@@ -1,0 +1,28 @@
+codigo: "MAO-I-01"
+nombre: "Síntesis de 2-fenilindol (EJEMPLO)"
+fecha: "2026-11-20"
+descripcion: "Ejemplo para probar la página de detalle"
+carpeta: "MAO-I-01_ejemplo-detalle"
+producto_esperado:
+  nombre: "2fenilindol"
+  sinonimos:
+    - "2-Phenylindole"
+  smiles: "C1=CC=C(C=C1)C2=CC3=CC=CC=C3N2"
+reactivos:
+  - nombre: "2-bromoanilina"
+    equivalentes: 1.0
+    mmol: 1.0
+  - nombre: "Acetofenona"
+    equivalentes: 3.0
+    mmol: 3.0
+  - nombre: "terbutoxido de potasio"
+    equivalentes: 3.3
+    mmol: 3.3
+solvente: "DMSO"
+atmosfera: "N2"
+temperatura: "100 °C"
+tiempo: "24 h"
+rendimiento: "45%"
+estado: "completada"
+otro_comentario: "Datos y espectros INVENTADOS, solo para probar la página."
+plantilla: 2

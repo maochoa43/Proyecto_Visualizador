@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reacción</title>
+  <link rel="stylesheet" href="/web/estilo.css">
+</head>
+<body>
+  <header class="encabezado-detalle">
+    <a class="volver" href="/">← Volver a la lista</a>
+    <h1 id="titulo">Cargando…</h1>
+    <div id="meta" class="meta"></div>
+    <div id="alertas"></div>
+  </header>
+
+  <main id="contenido" class="detalle" hidden>
+    <section class="tarjeta">
+      <h2>Esquema</h2>
+      <div id="esquema" class="esquema-grande"></div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Resumen</h2>
+      <div class="tablas">
+        <div>
+          <h3>Reactivos</h3>
+          <table class="tabla-resumen">
+            <thead><tr><th>Reactivo</th><th>Equivalentes</th><th>mmol</th><th>Limitante</th></tr></thead>
+            <tbody id="reactivos"></tbody>
+          </table>
+        </div>
+        <div>
+          <h3>Producto y condiciones</h3>
+          <table class="tabla-resumen">
+            <tbody id="condiciones"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div id="secciones"></div>
+  </main>
+
+  <p id="error" class="vacio" hidden></p>
+
+  <script src="/web/detalle.js"></script>
+</body>
+</html>
