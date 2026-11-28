@@ -200,6 +200,21 @@ def resolver_nombre(nombre, pendientes=None):
     if not smiles:
         smiles = leer("  SMILES para '%s' (Enter para saltear): " % nombre).strip()
     dato["smiles"] = smiles
+
+    # ¿Es una molécula que ya está en database.csv con otro nombre?
+    existente = db.buscar_por_smiles(smiles) if smiles else None
+    if existente:
+        print("  Es la misma molécula que '%s' (ya está en database.csv)." % existente["nombre"])
+        if _confirmar_o_repetir("  ¿Agregar '%s' como sinónimo de '%s'?"
+                                % (nombre, existente["nombre"])):
+            if pendientes is not None:
+                pendientes[nombre] = dict(existente, sinonimo_de=existente["nombre"])
+                print("  Se agregará como sinónimo al guardar la ficha.")
+            else:
+                _agregar_sinonimo(existente["nombre"], nombre)
+        existente["origen"] = "database.csv"
+        return existente
+
     if pendientes is not None:
         pendientes[nombre] = dict(dato)
         print("  Se agregará a database.csv al guardar la ficha.")
@@ -218,14 +233,27 @@ def _agregar_a_csv(nombre, smiles, sinonimos):
         print("  Aviso: no se pudo escribir database.csv: %s" % exc)
 
 
+def _agregar_sinonimo(nombre_fila, sinonimo):
+    try:
+        if db.agregar_sinonimo(nombre_fila, sinonimo):
+            print("  Agregado '%s' como sinónimo de '%s' en database.csv." % (sinonimo, nombre_fila))
+    except (IOError, OSError) as exc:
+        print("  Aviso: no se pudo escribir database.csv: %s" % exc)
+
+
 def escribir_pendientes(d):
-    """Agrega a database.csv los nombres nuevos que siguen usándose en la ficha.
+    """Agrega a database.csv los nombres nuevos que siguen usándose en la ficha
+    (como fila nueva o como sinónimo de una molécula que ya estaba).
 
     Si el usuario volvió atrás y cambió un nombre, el viejo ya no se agrega."""
     usados = {db.normalizar(d["producto"])}
     usados |= {db.normalizar(r["nombre"]) for r in d["reactivos"]}
     for nombre, dato in d["pendientes_csv"].items():
-        if db.normalizar(nombre) in usados:
+        if db.normalizar(nombre) not in usados:
+            continue
+        if dato.get("sinonimo_de"):
+            _agregar_sinonimo(dato["sinonimo_de"], nombre)
+        else:
             _agregar_a_csv(nombre, dato["smiles"], dato["sinonimos"])
 
 

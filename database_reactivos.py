@@ -5,7 +5,9 @@ database_reactivos.py
 
 Busca reactivos/productos en database.csv y, si faltan, obtiene el SMILES
 con PubChem (solo si el usuario lo autoriza). Sirve de apoyo a nueva_reaccion.py.
-NO borra ni sobrescribe filas: solo agrega.
+NO borra filas. Agrega filas nuevas, y a una fila existente solo puede
+sumarle sinónimos (agregar_sinonimo, con copia .bak antes).
+Nunca agrega una fila cuya molécula (SMILES) ya existe con otro nombre.
 """
 
 import csv
@@ -13,10 +15,17 @@ import io
 import json
 import os
 import re
+import shutil
 import time
 import unicodedata
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+
+try:
+    from rdkit import Chem, RDLogger
+    RDLogger.DisableLog("rdApp.*")
+except ImportError:      # sin RDKit no se pueden comparar moléculas por SMILES
+    Chem = None
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 CSV = os.path.join(BASE, "database.csv")
@@ -167,33 +176,131 @@ def leer_filas():
         return [fila for fila in csv.reader(fh)]
 
 
+def _compacto(texto):
+    """'2-bromo anilina' y '2bromoanilina' -> '2bromoanilina'."""
+    return normalizar(texto).replace(" ", "")
+
+
+def _sinonimos_de(fila):
+    return [s.strip() for s in (fila[2] if len(fila) > 2 else "").split(";") if s.strip()]
+
+
+def _como_dato(fila):
+    return {"nombre": fila[0], "smiles": fila[1].strip(), "sinonimos": _sinonimos_de(fila)}
+
+
+def canonico(smiles):
+    """SMILES canónico (misma molécula -> mismo texto), o None si no se puede."""
+    if Chem is None or not smiles or not smiles.strip():
+        return None
+    mol = Chem.MolFromSmiles(smiles.strip())
+    return Chem.MolToSmiles(mol) if mol is not None else None
+
+
 def buscar(nombre):
-    """Devuelve {'nombre','smiles','sinonimos'} o None."""
-    clave = normalizar(nombre)
+    """Devuelve {'nombre','smiles','sinonimos'} o None.
+
+    Compara el nombre y los sinónimos sin importar mayúsculas, tildes,
+    espacios ni guiones."""
+    clave = _compacto(nombre)
     if not clave:
         return None
     for fila in leer_filas()[1:]:
         if len(fila) < 2:
             continue
-        candidatos = [fila[0]] + [s.strip() for s in fila[2].split(";") if len(fila) > 2]
-        if any(normalizar(c) == clave for c in candidatos):
-            return {
-                "nombre": fila[0],
-                "smiles": fila[1].strip(),
-                "sinonimos": [s.strip() for s in fila[2].split(";") if len(fila) > 2 and s.strip()],
-            }
+        if any(_compacto(c) == clave for c in [fila[0]] + _sinonimos_de(fila)):
+            return _como_dato(fila)
     return None
 
 
+def buscar_por_smiles(smiles):
+    """Fila con la misma molécula (aunque el SMILES esté escrito distinto), o None."""
+    objetivo = canonico(smiles)
+    if objetivo is None:
+        return None
+    for fila in leer_filas()[1:]:
+        if len(fila) >= 2 and canonico(fila[1]) == objetivo:
+            return _como_dato(fila)
+    return None
+
+
+def _fin_de_linea(crudo):
+    return "\r\n" if "\r\n" in crudo else "\n"
+
+
 def agregar(nombre, smiles, sinonimos=None):
-    """Agrega una fila nueva. Nunca modifica las existentes."""
+    """Agrega una fila nueva. Nunca modifica las existentes.
+
+    No agrega si el nombre ya existe o si la molécula ya está con otro nombre
+    (en ese caso hay que usar agregar_sinonimo)."""
     nombre = nombre.strip()
     if not nombre or buscar(nombre):
         return False
+    if smiles and smiles.strip() and buscar_por_smiles(smiles):
+        return False
     sinonimos = sinonimos or []
     fila = [nombre, smiles.strip(), ";".join(s for s in sinonimos if s and s.strip())]
+    with io.open(CSV, "r", encoding="utf-8", newline="") as fh:
+        crudo = fh.read()
+    fin = _fin_de_linea(crudo)
+    salida = io.StringIO()
+    csv.writer(salida, lineterminator=fin).writerow(fila)
     with io.open(CSV, "a", encoding="utf-8", newline="") as fh:
-        csv.writer(fh).writerow(fila)
+        if crudo and not crudo.endswith(("\n", "\r")):
+            fh.write(fin)              # que la fila nueva no quede pegada a la última
+        fh.write(salida.getvalue())
+    return True
+
+
+def con_sinonimo(filas, nombre_fila, sinonimo):
+    """Devuelve (filas_nuevas, cambio) con 'sinonimo' sumado a la fila 'nombre_fila'.
+
+    No modifica la lista recibida. No duplica: si el sinónimo ya está (o es el
+    nombre de la fila), devuelve cambio=False. Nunca quita nada."""
+    clave_fila = _compacto(nombre_fila)
+    clave_sin = _compacto(sinonimo)
+    nuevas = [list(f) for f in filas]
+    for fila in nuevas[1:]:
+        if len(fila) >= 2 and _compacto(fila[0]) == clave_fila:
+            actuales = _sinonimos_de(fila)
+            if not clave_sin or clave_sin in {_compacto(s) for s in [fila[0]] + actuales}:
+                return nuevas, False
+            while len(fila) < 3:
+                fila.append("")
+            fila[2] = ";".join(actuales + [sinonimo.strip()])
+            return nuevas, True
+    return nuevas, False
+
+
+def _respaldar_csv():
+    destino = CSV + ".bak"
+    n = 2
+    while os.path.exists(destino):
+        destino = "%s.bak%d" % (CSV, n)
+        n += 1
+    shutil.copy2(CSV, destino)
+    return destino
+
+
+def agregar_sinonimo(nombre_fila, sinonimo):
+    """Suma un sinónimo a una fila existente de database.csv.
+
+    Antes guarda una copia (database.csv.bak, .bak2...). Escribe en un archivo
+    temporal y lo reemplaza de una vez, así nunca queda a medio escribir.
+    Devuelve True si se agregó."""
+    with io.open(CSV, "r", encoding="utf-8", newline="") as fh:
+        crudo = fh.read()
+    filas = list(csv.reader(io.StringIO(crudo)))
+    nuevas, cambio = con_sinonimo(filas, nombre_fila, sinonimo)
+    if not cambio:
+        return False
+    _respaldar_csv()
+    salida = io.StringIO()
+    csv.writer(salida, lineterminator=_fin_de_linea(crudo)).writerows(nuevas)
+    temporal = CSV + ".tmp"
+    with io.open(temporal, "w", encoding="utf-8", newline="") as fh:
+        fh.write(salida.getvalue())
+    os.replace(temporal, CSV)
     return True
 
 

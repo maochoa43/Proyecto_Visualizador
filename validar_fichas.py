@@ -355,6 +355,7 @@ def revisar_filas_csv(nombre, filas, columnas, col_smiles, avisar_sin_smiles=Tru
     if tuple(encabezado) != tuple(columnas):
         rep.error("La primera línea debería ser: %s." % ",".join(columnas))
     vistos = {}
+    moleculas = {}      # SMILES canónico -> (línea, nombre)
     sin_smiles = []
     for linea, fila in enumerate(filas[1:], 2):
         if not any(c.strip() for c in fila):
@@ -373,8 +374,19 @@ def revisar_filas_csv(nombre, filas, columnas, col_smiles, avisar_sin_smiles=Tru
         smiles = fila[col_smiles].strip()
         if not smiles:
             sin_smiles.append(nombre_fila)
-        elif Chem is not None and Chem.MolFromSmiles(smiles) is None:
-            rep.error("Línea %d: el SMILES de '%s' no es válido (%s)." % (linea, nombre_fila, smiles))
+        elif Chem is not None:
+            mol = Chem.MolFromSmiles(smiles)
+            if mol is None:
+                rep.error("Línea %d: el SMILES de '%s' no es válido (%s)." % (linea, nombre_fila, smiles))
+            else:
+                canon = Chem.MolToSmiles(mol)
+                if canon in moleculas:
+                    otra_linea, otro_nombre = moleculas[canon]
+                    rep.aviso("Líneas %d y %d son la misma molécula ('%s' y '%s'); conviene "
+                              "dejar una sola fila y el otro nombre como sinónimo."
+                              % (otra_linea, linea, otro_nombre, nombre_fila))
+                else:
+                    moleculas[canon] = (linea, nombre_fila)
     if sin_smiles and avisar_sin_smiles:
         muestra = ", ".join(sin_smiles[:MAX_ARCHIVOS_LISTADOS])
         if len(sin_smiles) > MAX_ARCHIVOS_LISTADOS:
