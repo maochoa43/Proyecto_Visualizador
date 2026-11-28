@@ -12,6 +12,7 @@ import html
 import io
 import os
 import re
+import shutil
 import sys
 import unicodedata
 
@@ -38,13 +39,13 @@ def leer_ficha(ruta):
         return yaml.safe_load(fh)
 
 
-def smiles_de(nombre, explicito=""):
+def _smiles_de(nombre, explicito="", consultar_internet=None):
     if explicito and explicito.strip():
         return explicito.strip()
     dato = db.buscar(nombre)
     if dato and dato["smiles"]:
         return dato["smiles"]
-    dato = db.buscar_o_obtener(nombre)
+    dato = db.buscar_o_obtener(nombre, consultar_internet=consultar_internet)
     return dato["smiles"]
 
 
@@ -193,16 +194,52 @@ def lineas_calculo(datos):
     return lineas
 
 
-def dibujar(ruta, automatico=False, plantilla=2):
+ARCHIVOS_SALIDA = ("esquema_skill.cdxml", "esquema_skill.png", "esquema.html")
+
+
+def respaldar(ruta):
+    """Copia 'ruta' a ruta.bak (o .bak2, .bak3... si ya existe). Devuelve la copia."""
+    destino = ruta + ".bak"
+    n = 2
+    while os.path.exists(destino):
+        destino = "%s.bak%d" % (ruta, n)
+        n += 1
+    shutil.copy2(ruta, destino)
+    return destino
+
+
+def dibujar(ruta, plantilla=2, sobrescribir=False, consultar_internet=None):
+    """Dibuja el esquema de la ficha.
+
+    sobrescribir: si ya hay un esquema, por defecto NO se toca nada; con True
+    se guarda antes una copia .bak de cada archivo y se reemplaza.
+    consultar_internet: función que autoriza consultas a PubChem para SMILES
+    que falten (None = nunca consultar).
+    """
     datos = leer_ficha(ruta)
     codigo = datos.get("codigo", "")
     nombre = datos.get("nombre", "")
+
+    carpeta = os.path.dirname(os.path.abspath(ruta))
+    ruta_cdxml = os.path.join(carpeta, "esquema_skill.cdxml")
+    ruta_png = os.path.join(carpeta, "esquema_skill.png")
+    existentes = [os.path.join(carpeta, a) for a in ARCHIVOS_SALIDA
+                  if os.path.exists(os.path.join(carpeta, a))]
+    if existentes and not sobrescribir:
+        print("Aviso: %s ya tiene esquema (%s); no se modificó nada."
+              % (codigo or carpeta, ", ".join(os.path.basename(e) for e in existentes)))
+        print("  Para reemplazarlo: python dibujar_reaccion.py ficha.yaml [1|2] --sobrescribir")
+        return None
+
     print("Dibujando con el skill (plantilla %d): %s - %s" % (plantilla, codigo, nombre))
 
     reactivos = datos.get("reactivos") or []
     producto = datos.get("producto_esperado") or {}
     if not reactivos:
         raise ValueError("La ficha no tiene reactivos")
+
+    def smiles_de(nombre_, explicito=""):
+        return _smiles_de(nombre_, explicito, consultar_internet)
 
     smi_principal = smiles_de(reactivos[0].get("nombre", ""))
     smi_producto = smiles_de(producto.get("nombre", ""), producto.get("smiles", ""))
@@ -236,13 +273,8 @@ def dibujar(ruta, automatico=False, plantilla=2):
          "conditions": lineas_arriba},
     ]
 
-    carpeta = os.path.dirname(os.path.abspath(ruta))
-    ruta_cdxml = os.path.join(carpeta, "esquema_skill.cdxml")
-    ruta_png = os.path.join(carpeta, "esquema_skill.png")
-
-    if automatico and os.path.exists(ruta_png):
-        print("  Aviso: esquema_skill.png ya existe; no se sobrescribio.")
-        return ruta_png
+    for archivo in existentes:   # solo llega acá con sobrescribir=True
+        print("  Copia de respaldo: %s" % respaldar(archivo))
 
     titulo = ascii_("%s: %s" % (codigo, nombre))
     build_scheme(pasos, ruta_cdxml, out_png=ruta_png, title=titulo, cols=2,
@@ -272,15 +304,18 @@ def dibujar(ruta, automatico=False, plantilla=2):
 
 
 def main():
-    ruta = sys.argv[1] if len(sys.argv) > 1 else ""
+    opciones = [a for a in sys.argv[1:] if a.startswith("--")]
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    ruta = args[0] if args else ""
     plantilla = 2
-    if len(sys.argv) > 2 and sys.argv[2] in ("1", "2"):
-        plantilla = int(sys.argv[2])
-    if not ruta or not os.path.isfile(ruta):
-        print("Uso: python dibujar_reaccion.py ruta/a/ficha.yaml [1|2]")
+    if len(args) > 1 and args[1] in ("1", "2"):
+        plantilla = int(args[1])
+    if not ruta or not os.path.isfile(ruta) or set(opciones) - {"--sobrescribir"}:
+        print("Uso: python dibujar_reaccion.py ruta/a/ficha.yaml [1|2] [--sobrescribir]")
         return 1
     try:
-        dibujar(ruta, plantilla=plantilla)
+        dibujar(ruta, plantilla=plantilla, sobrescribir="--sobrescribir" in opciones,
+                consultar_internet=db.preguntar_en_consola)
     except Exception as exc:
         print("Error al dibujar: %s" % exc)
         return 1

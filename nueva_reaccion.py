@@ -232,12 +232,17 @@ def pedir_texto_requerido(mensaje):
 
 def resolver_nombre(nombre):
     """Asegura que el nombre esté en database.csv; devuelve sus datos."""
-    dato = db.buscar_o_obtener(nombre)
+    dato = db.buscar_o_obtener(nombre, consultar_internet=db.preguntar_en_consola)
     if dato["origen"] == "database.csv":
         print("  En database.csv: %s" % (dato["smiles"] or "(sin SMILES)"))
         return dato
 
-    print("  No está en database.csv. Buscando (%s)..." % dato["origen"])
+    if dato["origen"] == "PubChem":
+        print("  Encontrado en PubChem: %s" % dato["smiles"])
+    elif dato["origen"] == "sin consultar":
+        print("  No se consultó internet.")
+    else:
+        print("  PubChem no lo encontró.")
     smiles = dato["smiles"]
     if not smiles:
         smiles = leer("  SMILES para '%s' (Enter para saltear): " % nombre).strip()
@@ -501,7 +506,8 @@ def dibujar_esquema(ruta_ficha, plantilla=2):
     """Genera el esquema 2D; si falla, avisa pero conserva la ficha."""
     try:
         import dibujar_reaccion
-        dibujar_reaccion.dibujar(ruta_ficha, automatico=True, plantilla=plantilla)
+        dibujar_reaccion.dibujar(ruta_ficha, plantilla=plantilla,
+                                 consultar_internet=db.preguntar_en_consola)
     except Exception as exc:
         print("\nAviso: no se pudo generar el esquema: %s" % exc)
         print("La ficha quedó guardada; podés regenerar el esquema con dibujar_reaccion.py")

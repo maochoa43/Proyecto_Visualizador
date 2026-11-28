@@ -4,7 +4,7 @@
 database_reactivos.py
 
 Busca reactivos/productos en database.csv y, si faltan, obtiene el SMILES
-con PubChem. Sirve de apoyo a nueva_reaccion.py.
+con PubChem (solo si el usuario lo autoriza). Sirve de apoyo a nueva_reaccion.py.
 NO borra ni sobrescribe filas: solo agrega.
 """
 
@@ -244,14 +244,38 @@ def sinonimos_desde_pubchem(smiles, nombre):
         return []
 
 
-def buscar_o_obtener(nombre):
-    """Busca en el CSV; si no está, obtiene SMILES y sinónimos desde PubChem."""
+def preguntar_en_consola(nombre):
+    """Pide permiso en la terminal antes de consultar PubChem (internet)."""
+    while True:
+        try:
+            respuesta = input("  '%s' no está en database.csv. ¿Buscarlo en PubChem "
+                              "(internet; se envía solo el nombre)? (s/n): " % nombre)
+        except EOFError:
+            return False
+        respuesta = respuesta.strip().lower()
+        if respuesta in ("s", "si", "sí"):
+            return True
+        if respuesta in ("n", "no"):
+            return False
+        print("  Respondé s (sí) o n (no).")
+
+
+def buscar_o_obtener(nombre, consultar_internet=None):
+    """Busca en el CSV; si no está, puede obtener SMILES y sinónimos desde PubChem.
+
+    consultar_internet: función que recibe el nombre y devuelve True si el
+    usuario autoriza la consulta (p. ej. preguntar_en_consola). Si es None,
+    NUNCA se consulta internet.
+    """
     encontrado = buscar(nombre)
     if encontrado:
         return {
             "nombre": nombre, "smiles": encontrado["smiles"],
             "sinonimos": encontrado["sinonimos"], "origen": "database.csv",
         }
+
+    if consultar_internet is None or not consultar_internet(nombre):
+        return {"nombre": nombre, "smiles": "", "sinonimos": [], "origen": "sin consultar"}
 
     smiles, sinonimos = smiles_desde_pubchem(nombre)
     return {
