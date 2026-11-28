@@ -82,5 +82,17 @@ Cambios menores y reversibles dentro del proyecto:
 
 \- leer archivos del proyecto (salvo secretos);
 
-\- ejecutar comandos de solo lectura o de verificación (tests, linters, `git status`, `git diff`, `git log`, `dir`,
+\- ejecutar comandos de solo lectura o de verificación (tests, linters, `git status`, `git diff`, `git log`, `dir`, `Get-ChildItem`).
+
+Antes de editar, di qué archivos vas a tocar. Al terminar, resume brevemente qué cambiaste.
+
+## 4. Criterios de comportamiento
+
+- **Ante la duda, asume que no es seguro y pregunta.**
+- Si una petición mía implica salir del proyecto o tocar información sensible, no la ejecutes en silencio: explica el motivo y propón una alternativa segura dentro del proyecto.
+- Prefiere siempre la opción reversible: antes de modificar un archivo importante, crea una copia (`archivo.bak`) o asegúrate de que el estado actual esté en git. Recuerda que lo que se borra desde la terminal no va a la Papelera de reciclaje.
+- Usa entornos virtuales (`python -m venv .venv`) y dependencias locales del proyecto en lugar de instalaciones globales.
+- Haz cambios pequeños y verificables.
+- No intentes esquivar un bloqueo o una denegación de permisos cambiando de shell (Bash → PowerShell → CMD), de lenguaje o de ruta. Si algo está bloqueado, avísame.
+- Sé claro y conciso.
 

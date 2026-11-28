@@ -88,5 +88,8 @@ Proyecto\_visualizador/   ← el código, FUERA de Reacciones/
 
 \- Durante el desarrollo, usar Reacciones\_prueba/.
 
-\- Proponer primero en modo Plan;
+\- Proponer primero en modo Plan; hacer cambios chicos; explicar qué cambió y cómo
+  verificarlo.
+
+\- Guardar una foto con Git al cerrar cada etapa.
 
