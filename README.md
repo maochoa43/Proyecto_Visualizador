@@ -16,13 +16,16 @@ archivo `ficha.yaml`.
    python nueva_reaccion.py
    ```
 
-3. El programa pregunta los datos uno por uno: código (te sugiere el siguiente
+3. Primero pregunta `¿Usar carpeta de pruebas Reacciones_prueba? (s/n)`.
+   Enter (o `s`) guarda en `Reacciones_prueba/`; `n` guarda en `Reacciones/`
+   (datos reales). Durante el desarrollo conviene usar la carpeta de pruebas.
+4. Después pregunta los datos uno por uno: código (te sugiere el siguiente
    número libre del cuaderno), descripción para la carpeta, nombre de la
    reacción, fecha, producto esperado, reactivos, solvente, atmósfera,
    temperatura, tiempo, rendimiento, estado y comentarios.
-4. Al final muestra un resumen y pregunta `¿Guardar? (s/n)`. Si respondés `s`,
-   crea la carpeta de la reacción con `RMN/`, `CGMS/` y `otros/`, y dentro el
-   archivo `ficha.yaml` en UTF-8.
+5. Al final muestra un resumen y pregunta `¿Guardar? (s/n)`. Si respondés `s`,
+   crea la carpeta elegida (si todavía no existe) y dentro la carpeta de la
+   reacción, con `RMN/`, `CGMS/` y `otros/`, y el archivo `ficha.yaml` en UTF-8.
 
 Si apretás Ctrl+C en cualquier momento, no se crea nada. El programa nunca
 sobrescribe una reacción existente.
@@ -31,8 +34,9 @@ sobrescribe una reacción existente.
 
 - `nueva_reaccion.py`: crea las fichas nuevas (etapa 0).
 - `AGENTS.md`: reglas del proyecto y etapas previstas.
-- `Reacciones/`: carpetas de las reacciones. No se suben a GitHub; se
+- `Reacciones/`: carpetas de las reacciones reales. No se suben a GitHub; se
   respaldan aparte.
+- `Reacciones_prueba/`: igual, pero para probar durante el desarrollo.
 
 ## Etapas previstas
 

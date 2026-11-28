@@ -26,6 +26,8 @@ import shutil
 import sys
 import unicodedata
 
+import database_reactivos as db
+
 # ---------------------------------------------------------------------------
 # Compatibilidad de consola / entrada (Python 2 y 3) y UTF-8 en Windows
 # ---------------------------------------------------------------------------
@@ -228,6 +230,28 @@ def pedir_texto_requerido(mensaje):
         print("  Este dato no puede estar vacío.")
 
 
+def resolver_nombre(nombre):
+    """Asegura que el nombre esté en database.csv; devuelve sus datos."""
+    dato = db.buscar_o_obtener(nombre)
+    if dato["origen"] == "database.csv":
+        print("  En database.csv: %s" % (dato["smiles"] or "(sin SMILES)"))
+        return dato
+
+    print("  No está en database.csv. Buscando (%s)..." % dato["origen"])
+    smiles = dato["smiles"]
+    if not smiles:
+        smiles = leer("  SMILES para '%s' (Enter para saltear): " % nombre).strip()
+    try:
+        if db.agregar(nombre, smiles, dato["sinonimos"]):
+            print("  Agregado a database.csv: %s" % nombre)
+        else:
+            print("  Aviso: no se pudo agregar %s al CSV" % nombre)
+    except (IOError, OSError) as exc:
+        print("  Aviso: no se pudo escribir database.csv: %s" % exc)
+    dato["smiles"] = smiles
+    return dato
+
+
 def pedir_decimal(mensaje):
     """Pide un número; Enter -> None; números con coma o punto."""
     while True:
@@ -303,6 +327,7 @@ def pedir_reactivos():
         nombre = leer("  Reactivo %d - nombre: " % i).strip()
         if not nombre:
             break
+        resolver_nombre(nombre)
         equivalente = pedir_decimal("    Equivalentes (Enter para saltear): ")
         mmol = pedir_decimal("    mmol (Enter para saltear): ")
         reactivos.append({"nombre": nombre, "equivalentes": equivalente, "mmol": mmol})
@@ -347,6 +372,20 @@ def confirmar():
         print("  Respondé s (sí) o n (no).")
 
 
+def pedir_carpeta_datos(raiz):
+    """Elige Reacciones_prueba/ (desarrollo) o Reacciones/ (datos reales)."""
+    while True:
+        respuesta = leer("\xbfUsar carpeta de pruebas Reacciones_prueba? (s/n, Enter = s): ").strip().lower()
+        if not respuesta or respuesta in ("s", "si", "sí"):
+            nombre = "Reacciones_prueba"
+        elif respuesta in ("n", "no"):
+            nombre = "Reacciones"
+        else:
+            print("  Respondé s (sí) o n (no).")
+            continue
+        return os.path.join(raiz, nombre)
+
+
 # --------------------------------------------------------------------------
 # Resumen, YAML y guardado
 # --------------------------------------------------------------------------
@@ -357,7 +396,7 @@ def mostrar_resumen(d):
     print("RESUMEN")
     print("=" * 56)
     print("Código:       %s" % d["codigo"])
-    print("Carpeta:      %s/" % d["nombre_carpeta"])
+    print("Carpeta:      %s/%s/" % (d["carpeta_datos"], d["nombre_carpeta"]))
     print("Reacción:     %s" % d["nombre"])
     print("Fecha:        %s" % d["fecha"])
     print("Producto:     %s" % d["producto"])
@@ -423,7 +462,22 @@ def guardar(d, base):
     ruta = os.path.join(base, d["nombre_carpeta"])
     ruta_ficha = os.path.join(ruta, "ficha.yaml")
     creado = False
+    creado_base = False
+
+    def limpiar():
+        # Solo borramos lo que nosotros acabamos de crear.
+        if creado:
+            shutil.rmtree(ruta, ignore_errors=True)
+        if creado_base:
+            try:
+                os.rmdir(base)     # solo si quedó vacía
+            except OSError:
+                pass
+
     try:
+        if not os.path.isdir(base):
+            os.makedirs(base)      # se crea recién al confirmar el guardado
+            creado_base = True
         os.makedirs(ruta)          # exist_ok=False: nunca sobrescribe
         creado = True
         for subcarpeta in ("RMN", "CGMS", "otros"):
@@ -433,17 +487,24 @@ def guardar(d, base):
         with io.open(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(construir_yaml(d))
     except (KeyboardInterrupt, EOFError):
-        if creado:
-            shutil.rmtree(ruta, ignore_errors=True)
+        limpiar()
         print("\nCancelado. No se creó nada.")
         raise SystemExit(1)
     except (IOError, OSError) as exc:
-        # Solo borramos lo que nosotros acabamos de crear.
-        if creado:
-            shutil.rmtree(ruta, ignore_errors=True)
+        limpiar()
         print("No se pudo guardar: %s" % exc)
         raise SystemExit(1)
     return ruta
+
+
+def dibujar_esquema(ruta_ficha, plantilla=2):
+    """Genera el esquema 2D; si falla, avisa pero conserva la ficha."""
+    try:
+        import dibujar_reaccion
+        dibujar_reaccion.dibujar(ruta_ficha, automatico=True, plantilla=plantilla)
+    except Exception as exc:
+        print("\nAviso: no se pudo generar el esquema: %s" % exc)
+        print("La ficha quedó guardada; podés regenerar el esquema con dibujar_reaccion.py")
 
 
 # --------------------------------------------------------------------------
@@ -451,10 +512,16 @@ def guardar(d, base):
 # --------------------------------------------------------------------------
 
 def main():
-    base = os.getcwd()
+    plantilla = 2
+    if len(sys.argv) > 1 and sys.argv[1] in ("1", "2"):
+        plantilla = int(sys.argv[1])
+    raiz = os.getcwd()
     print("=== Nueva ficha de reaccion ===")
-    print("Las carpetas se crearán en: %s" % a_texto(base))
     print("Ctrl+C en cualquier momento cancela sin crear nada.\n")
+
+    base = pedir_carpeta_datos(raiz)
+    print("Guardando en: %s" % a_texto(base))
+    print("(la carpeta se crea recién cuando confirmes el guardado)\n")
 
     existentes = codigos_existentes(base)
     codigo = pedir_codigo(existentes)
@@ -465,9 +532,13 @@ def main():
     fecha = leer("Fecha [%s]: " % fecha_default).strip() or fecha_default
 
     producto = pedir_texto_requerido("Nombre del producto esperado: ")
+    producto_dato = resolver_nombre(producto)
     sinonimos_crudos = leer("Sinónimos (separados por coma, Enter para saltear): ").strip()
     sinonimos = [s.strip() for s in sinonimos_crudos.split(",") if s.strip()]
-    smiles = leer("SMILES (opcional, Enter para saltear): ").strip()
+    if not sinonimos:
+        sinonimos = producto_dato["sinonimos"]
+    smiles = (leer("SMILES (opcional, Enter para saltear): ").strip()
+              or producto_dato["smiles"])
 
     reactivos = pedir_reactivos()
 
@@ -481,6 +552,7 @@ def main():
 
     datos = {
         "codigo": codigo,
+        "carpeta_datos": os.path.basename(base),
         "descripcion": descripcion,
         "nombre_carpeta": nombre_carpeta,
         "nombre": nombre,
@@ -509,6 +581,8 @@ def main():
     print("  %s" % os.path.join(ruta, "RMN"))
     print("  %s" % os.path.join(ruta, "CGMS"))
     print("  %s" % os.path.join(ruta, "otros"))
+    print("")
+    dibujar_esquema(os.path.join(ruta, "ficha.yaml"), plantilla)
 
 
 if __name__ == "__main__":
