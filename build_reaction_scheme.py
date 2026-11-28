@@ -127,13 +127,14 @@ def _symbolize(text: str):
 
 
 def build_scheme(steps, out_cdxml, out_png=None, title=None, cols=4,
-                 plantilla=2, above_smiles=None, conditions_below=None):
+                 plantilla=2, above_smiles=None, conditions_below=None, cond_size=None):
     """Build a scheme CDXML from a list of step dicts; optionally render a PNG.
 
-    plantilla=1 -> estilo de esquema1 (parametros repartidos arriba/abajo)
-    plantilla=2 -> estilo de esquema2 (molecula real sobre la flecha)
-    above_smiles -> SMILES del reactivo que va sobre la flecha (solo plantilla 2)
+    plantilla -> solo se usa para elegir cond_size si no se indica (compatibilidad);
+                 el estilo de cada plantilla está en plantillas.py
+    above_smiles -> SMILES del reactivo que se dibuja sobre la flecha (si se indica)
     conditions_below -> lineas de texto debajo de la flecha
+    cond_size -> tamaño de letra de las condiciones
 
     Returns (cdxml_path, png_path_or_None).
     """
@@ -143,7 +144,8 @@ def build_scheme(steps, out_cdxml, out_png=None, title=None, cols=4,
     bond_length = "14.40"
     label_size = "11"
     caption_size = "10"
-    cond_size = 12 if plantilla == 1 else 10
+    if cond_size is None:
+        cond_size = 12 if plantilla == 1 else 10
 
     root = ET.Element("CDXML", {"BondLength": bond_length, "LabelFont": font_id,
                                 "LabelSize": label_size, "CaptionFont": font_id,
@@ -174,11 +176,11 @@ def build_scheme(steps, out_cdxml, out_png=None, title=None, cols=4,
         fid = new_obj()
         frag, next_id, bbox = _fragment_for(step["smiles"], fid, next_id)
         built.append((fid, frag, bbox, step))
-    # Plantilla 2: reactivo real sobre la flecha (objeto ReactionStepObjectsAboveArrow).
+    # Reactivo real sobre la flecha (objeto ReactionStepObjectsAboveArrow).
     above_id = None
     above_frag = None
     above_bbox = (0.0, 0.0)
-    if above_smiles and plantilla == 2:
+    if above_smiles:
         above_id = new_obj()
         above_frag, next_id, above_bbox = _fragment_for(
             above_smiles, above_id, next_id, escala=0.75, margen=12.0)

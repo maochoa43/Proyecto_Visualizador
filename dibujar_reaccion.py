@@ -18,6 +18,7 @@ import unicodedata
 
 import yaml
 import database_reactivos as db
+import plantillas
 from abreviaturas import abreviar
 from build_reaction_scheme import build_scheme
 
@@ -49,79 +50,18 @@ def _smiles_de(nombre, explicito="", consultar_internet=None):
     return dato["smiles"]
 
 
-# Plantilla 1: hasta este número de parámetros va una sola línea arriba y una
-# abajo; si hay más, se usan líneas de PARAMETROS_POR_LINEA parámetros cada una.
-MAX_PARAMETROS_DOS_LINEAS = 6
-PARAMETROS_POR_LINEA = 2
-
-
-def _unir_linea(items):
-    """Une (texto, es_reactivo): reactivos con ' + ' y el resto con ', '.
-
-    Ej.: [(Acetofenona, R), (KOtBu, R), (DMSO, -)] -> '+ Acetofenona + KOtBu, DMSO'
-    """
-    texto = ""
-    anterior_reactivo = False
-    for valor, es_reactivo in items:
-        if not texto:
-            texto = ("+ " + valor) if es_reactivo else valor
-        elif es_reactivo and anterior_reactivo:
-            texto += " + " + valor
-        elif es_reactivo:
-            texto += ", + " + valor
-        else:
-            texto += ", " + valor
-        anterior_reactivo = es_reactivo
-    return texto
-
-
-def repartir_plantilla1(items):
-    """Reparte los parámetros arriba/abajo de la flecha (plantilla 1).
-
-    - Hasta MAX_PARAMETROS_DOS_LINEAS: una línea arriba y una abajo, la mitad
-      en cada una; si es impar, la mayoría arriba (5 -> 3 arriba, 2 abajo).
-    - Más: líneas de PARAMETROS_POR_LINEA parámetros, con la mayoría de las
-      líneas arriba (10 -> 5 líneas: 3 arriba y 2 abajo).
-    Devuelve (lineas_arriba, lineas_abajo).
-    """
-    if not items:
-        return [], []
-    if len(items) <= MAX_PARAMETROS_DOS_LINEAS:
-        mitad = (len(items) + 1) // 2
-        grupos = [items[:mitad], items[mitad:]]
-        grupos = [g for g in grupos if g]
-        n_arriba = 1
-    else:
-        grupos = [items[i:i + PARAMETROS_POR_LINEA]
-                  for i in range(0, len(items), PARAMETROS_POR_LINEA)]
-        n_arriba = (len(grupos) + 1) // 2
-    lineas = [_unir_linea(g) for g in grupos]
-    return lineas[:n_arriba], lineas[n_arriba:]
-
-
 def valores_flecha(datos, reactivos_texto, plantilla):
     """Devuelve (lineas_arriba, lineas_abajo) de texto junto a la flecha.
 
     reactivos_texto: reactivos que van escritos (ya abreviados), no dibujados.
+    El reparto lo define cada plantilla en plantillas.py.
     """
     parametros = []
     for clave in ("solvente", "atmosfera", "temperatura", "tiempo"):
         valor = datos.get(clave)
         if valor:
             parametros.append(ascii_(valor))
-
-    if plantilla == 1:
-        items = [(r, True) for r in reactivos_texto] + [(p, False) for p in parametros]
-        return repartir_plantilla1(items)
-
-    # Plantilla 2: un reactivo va dibujado sobre la flecha. Debajo, primera
-    # línea con los demás reactivos (3.º, 4.º...) y segunda con las condiciones.
-    abajo = []
-    if reactivos_texto:
-        abajo.append(", ".join(reactivos_texto))
-    if parametros:
-        abajo.append(", ".join(parametros))
-    return [], abajo
+    return plantillas.obtener(plantilla).repartir(reactivos_texto, parametros)
 
 
 def lineas_html(datos, otros_reactivos):
@@ -208,9 +148,11 @@ def respaldar(ruta):
     return destino
 
 
-def dibujar(ruta, plantilla=2, sobrescribir=False, consultar_internet=None):
+def dibujar(ruta, plantilla=None, sobrescribir=False, consultar_internet=None):
     """Dibuja el esquema de la ficha.
 
+    plantilla: número de plantilla (ver plantillas.py). Si es None se usa la
+    guardada en la ficha (campo 'plantilla') o, si no hay, la por defecto.
     sobrescribir: si ya hay un esquema, por defecto NO se toca nada; con True
     se guarda antes una copia .bak de cada archivo y se reemplaza.
     consultar_internet: función que autoriza consultas a PubChem para SMILES
@@ -219,6 +161,10 @@ def dibujar(ruta, plantilla=2, sobrescribir=False, consultar_internet=None):
     datos = leer_ficha(ruta)
     codigo = datos.get("codigo", "")
     nombre = datos.get("nombre", "")
+    if plantilla is None:
+        plantilla = datos.get("plantilla") or plantillas.POR_DEFECTO
+    estilo = plantillas.obtener(plantilla)   # error claro si no existe
+    plantilla = estilo.numero
 
     carpeta = os.path.dirname(os.path.abspath(ruta))
     ruta_cdxml = os.path.join(carpeta, "esquema_skill.cdxml")
@@ -228,7 +174,7 @@ def dibujar(ruta, plantilla=2, sobrescribir=False, consultar_internet=None):
     if existentes and not sobrescribir:
         print("Aviso: %s ya tiene esquema (%s); no se modificó nada."
               % (codigo or carpeta, ", ".join(os.path.basename(e) for e in existentes)))
-        print("  Para reemplazarlo: python dibujar_reaccion.py ficha.yaml [1|2] --sobrescribir")
+        print("  Para reemplazarlo: python dibujar_reaccion.py ficha.yaml [plantilla] --sobrescribir")
         return None
 
     print("Dibujando con el skill (plantilla %d): %s - %s" % (plantilla, codigo, nombre))
@@ -249,11 +195,11 @@ def dibujar(ruta, plantilla=2, sobrescribir=False, consultar_internet=None):
     # Nombres completos para el HTML.
     otros = [ascii_(r.get("nombre", "")) for r in reactivos[1:] if r.get("nombre")]
 
-    # Plantilla 2: se dibuja sobre la flecha el primer reactivo (desde el 2.º)
-    # que tenga SMILES; todos los demás van escritos, abreviados si se puede.
+    # Si la plantilla dibuja un reactivo sobre la flecha, es el primero (desde
+    # el 2.º) que tenga SMILES; todos los demás van escritos, abreviados si se puede.
     above_smiles = ""
     dibujado = None
-    if plantilla == 2:
+    if estilo.dibuja_reactivo:
         for indice, r in enumerate(reactivos[1:], 1):
             smi = smiles_de(r.get("nombre", ""))
             if smi:
@@ -279,7 +225,7 @@ def dibujar(ruta, plantilla=2, sobrescribir=False, consultar_internet=None):
     titulo = ascii_("%s: %s" % (codigo, nombre))
     build_scheme(pasos, ruta_cdxml, out_png=ruta_png, title=titulo, cols=2,
                  plantilla=plantilla, above_smiles=above_smiles,
-                 conditions_below=lineas_abajo)
+                 conditions_below=lineas_abajo, cond_size=estilo.tam_letra)
     print("  CDXML: %s" % ruta_cdxml)
     print("  Image: %s" % ruta_png)
 
@@ -307,11 +253,14 @@ def main():
     opciones = [a for a in sys.argv[1:] if a.startswith("--")]
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     ruta = args[0] if args else ""
-    plantilla = 2
-    if len(args) > 1 and args[1] in ("1", "2"):
-        plantilla = int(args[1])
-    if not ruta or not os.path.isfile(ruta) or set(opciones) - {"--sobrescribir"}:
-        print("Uso: python dibujar_reaccion.py ruta/a/ficha.yaml [1|2] [--sobrescribir]")
+    plantilla = args[1] if len(args) > 1 else None   # None = la de la ficha
+    disponibles = "|".join(str(n) for n in plantillas.numeros_disponibles())
+    if (not ruta or not os.path.isfile(ruta) or len(args) > 2
+            or set(opciones) - {"--sobrescribir"}
+            or (plantilla is not None and not plantillas.es_valida(plantilla))):
+        print("Uso: python dibujar_reaccion.py ruta/a/ficha.yaml [%s] [--sobrescribir]" % disponibles)
+        print("  Sin número de plantilla se usa la guardada en la ficha (o la %d)."
+              % plantillas.POR_DEFECTO)
         return 1
     try:
         dibujar(ruta, plantilla=plantilla, sobrescribir="--sobrescribir" in opciones,

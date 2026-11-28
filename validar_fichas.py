@@ -25,8 +25,13 @@ import os
 import re
 import sys
 
+import config
+import plantillas
 # Reutilizamos las reglas del generador para que ambos coincidan siempre.
-from nueva_reaccion import ESTADOS, es_romano_valido, fullmatch
+from nueva_reaccion import es_romano_valido
+
+ESTADOS = config.ESTADOS
+fullmatch = re.fullmatch
 
 try:
     import yaml
@@ -41,22 +46,23 @@ except ImportError:
     Chem = None
 
 
-CARPETA_POR_DEFECTO = "Reacciones_prueba"
+CARPETA_POR_DEFECTO = config.CARPETA_PRUEBAS
 
-PATRON_CODIGO = r"MAO-([IVXLCDM]+)-(\d{2})"
-PATRON_CARPETA = re.compile(r"^(MAO-[IVXLCDM]+-\d{2})_([A-Za-z0-9-]+)$")
+PATRON_CODIGO = config.PATRON_CODIGO
+PATRON_CARPETA = re.compile(r"^(" + re.escape(config.INICIALES)
+                            + r"-[IVXLCDM]+-\d{2})_([A-Za-z0-9-]+)$")
 CARACTERES_CARPETA = re.compile(r"^[A-Za-z0-9_-]+$")
 CARACTERES_ARCHIVO = re.compile(r"^[A-Za-z0-9._-]+$")
 PATRON_NUMERO = re.compile(r"^\s*(-?\d+(?:[.,]\d+)?)\s*%?\s*$")
 
-ATMOSFERAS = ("aire", "N2", "Ar")
-SUBCARPETAS = ("RMN", "CGMS", "otros")
+ATMOSFERAS = config.ATMOSFERAS
+SUBCARPETAS = config.SUBCARPETAS
 
 OBLIGATORIOS = ("codigo", "nombre", "fecha", "producto_esperado",
                 "reactivos", "atmosfera", "estado")
 CONOCIDOS = set(OBLIGATORIOS) | {
     "descripcion", "carpeta", "solvente", "temperatura", "tiempo",
-    "rendimiento", "otro_comentario",
+    "rendimiento", "otro_comentario", "plantilla",
 }
 CONOCIDOS_PRODUCTO = {"nombre", "sinonimos", "smiles"}
 CONOCIDOS_REACTIVO = {"nombre", "equivalentes", "mmol"}
@@ -101,7 +107,7 @@ def revisar_nombre_carpeta(rep):
                   "(solo letras sin tilde, números, - y _).")
     if not PATRON_CARPETA.match(nombre):
         rep.error("El nombre de la carpeta no tiene la forma CODIGO_descripcion "
-                  "(ej. MAO-I-01_bromacion-acetofenona).")
+                  "(ej. %s_bromacion-acetofenona)." % config.EJEMPLO_CODIGO)
 
 
 def leer_ficha(ruta_carpeta, rep):
@@ -155,7 +161,8 @@ def revisar_codigo(datos, rep):
     codigo = str(codigo).strip()
     m = fullmatch(PATRON_CODIGO, codigo)
     if not m:
-        rep.error("El código '%s' no tiene el formato MAO-ROMANO-NN (ej. MAO-I-01)." % codigo)
+        rep.error("El código '%s' no tiene el formato %s-ROMANO-NN (ej. %s)."
+                  % (codigo, config.INICIALES, config.EJEMPLO_CODIGO))
         return
     if not es_romano_valido(m.group(1)):
         rep.error("El cuaderno '%s' del código no es un número romano válido." % m.group(1))
@@ -196,6 +203,10 @@ def revisar_opciones(datos, rep):
     estado = datos.get("estado")
     if not vacio(estado) and estado not in ESTADOS:
         rep.error("El estado '%s' no es válido; opciones: %s." % (estado, ", ".join(ESTADOS)))
+    plantilla = datos.get("plantilla")
+    if plantilla is not None and not plantillas.es_valida(plantilla):
+        rep.error("La plantilla '%s' no existe; disponibles: %s."
+                  % (plantilla, ", ".join(str(n) for n in plantillas.numeros_disponibles())))
 
 
 def revisar_producto(datos, rep):

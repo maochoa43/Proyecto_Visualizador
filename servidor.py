@@ -28,11 +28,11 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
+import config
 import validar_fichas as vf
 
-HOST = "127.0.0.1"
-PUERTO = 8000
-HOSTS_PERMITIDOS = {"127.0.0.1:%d" % PUERTO, "localhost:%d" % PUERTO}
+HOST = config.HOST
+PUERTO = config.PUERTO
 
 RAIZ = os.path.dirname(os.path.realpath(__file__))
 CARPETA_WEB = os.path.join(RAIZ, "web")
@@ -146,7 +146,8 @@ class Manejador(BaseHTTPRequestHandler):
     def do_GET(self):
         # Rechaza pedidos que no vengan dirigidos a este servidor local
         # (protege contra páginas maliciosas que intenten usarlo vía DNS).
-        if self.headers.get("Host", "") not in HOSTS_PERMITIDOS:
+        puerto = self.server.server_address[1]
+        if self.headers.get("Host", "") not in ("127.0.0.1:%d" % puerto, "localhost:%d" % puerto):
             self.error_texto(403, "Acceso no permitido.")
             return
 

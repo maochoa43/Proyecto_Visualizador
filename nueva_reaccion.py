@@ -13,10 +13,8 @@ subcarpetas RMN/, CGMS/ y otros/, y dentro un ficha.yaml en UTF-8.
 Nunca sobrescribe nada: si el código ya existe, lo avisa y vuelve a
 preguntar. Ctrl+C cancela sin crear absolutamente nada.
 
-Compatible con Python 2.7 y Python 3.x.
+Requiere Python 3.
 """
-
-from __future__ import print_function, unicode_literals
 
 import datetime
 import io
@@ -26,62 +24,29 @@ import shutil
 import sys
 import unicodedata
 
+import config
 import database_reactivos as db
+import plantillas
 
-# ---------------------------------------------------------------------------
-# Compatibilidad de consola / entrada (Python 2 y 3) y UTF-8 en Windows
-# ---------------------------------------------------------------------------
-
-PY3 = sys.version_info[0] >= 3
-if PY3:
-    TEXTO = str
-    for _stream in (sys.stdout, sys.stderr):
-        try:
-            _stream.reconfigure(encoding="utf-8", errors="replace")
-        except (AttributeError, ValueError):
-            pass
-else:
-    TEXTO = unicode  # noqa: F821
-    import codecs
-    input = raw_input  # noqa: F821
-    # En Python 2, imprimir unicode con acentos puede fallar si la consola
-    # no es UTF-8: envolvemos la salida en un writer UTF-8.
-    sys.stdout = codecs.getwriter("utf-8")(sys.stdout)
-    sys.stderr = codecs.getwriter("utf-8")(sys.stderr)
+# Acentos correctos en la consola de Windows.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
 
 
 def leer(mensaje=""):
-    """Lee una línea y la devuelve como texto unicode."""
-    valor = input(mensaje)
-    if not PY3 and isinstance(valor, str):  # en Py2, raw_input da bytes
-        # Windows Terminal suele usar UTF-8; cmd.exe en español, cp850.
-        for codificacion in ("utf-8", "cp850", "mbcs", "latin-1"):
-            try:
-                return valor.decode(codificacion)
-            except (UnicodeDecodeError, LookupError):
-                continue
-        return valor.decode("utf-8", "replace")
-    return valor
+    return input(mensaje)
 
 
 def fullmatch(pattern, texto):
-    """Equivalente a re.fullmatch, disponible también en Python 2.7."""
-    return re.match(pattern + r"\Z", texto)
+    """Se mantiene por compatibilidad con otros módulos; usa re.fullmatch."""
+    return re.fullmatch(pattern, texto)
 
 
-def a_texto(valor):
-    if not PY3 and isinstance(valor, str):
-        return valor.decode("utf-8", "replace")
-    return TEXTO(valor)
-
-
-ESTADOS = [
-    "planificada",
-    "en curso",
-    "completada",
-    "fallida",
-]
-ESTADO_POR_DEFECTO = "en curso"
+ESTADOS = list(config.ESTADOS)
+ESTADO_POR_DEFECTO = config.ESTADO_POR_DEFECTO
 
 # Palabras que se descartan al convertir la descripción en nombre seguro:
 # "Bromación de acetofenona" -> "bromacion-acetofenona".
@@ -158,7 +123,7 @@ def yq(valor):
     """Cita un valor como string YAML válido (UTF-8, escapando comillas)."""
     if valor is None:
         return "''"
-    texto = a_texto(valor)
+    texto = str(valor)
     texto = texto.replace("\\", "\\\\").replace('"', '\\"')
     texto = texto.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
     return '"' + texto + '"'
@@ -167,11 +132,11 @@ def yq(valor):
 def ynum(valor):
     if valor is None:
         return "null"
-    return TEXTO(repr(float(valor)))
+    return repr(float(valor))
 
 
 def fmt_num(valor):
-    return "-" if valor is None else TEXTO(format(valor, "g"))
+    return "-" if valor is None else format(valor, "g")
 
 
 # --------------------------------------------------------------------------
@@ -186,24 +151,23 @@ def codigos_existentes(base):
     except OSError:
         return encontrados
 
-    pat_carpeta = re.compile(r"^MAO-([IVXLCDM]+)-(\d{2})(?:_|$)")
-    pat_yaml = re.compile(r'^codigo:\s*["\']?(MAO-[IVXLCDM]+-\d{2})', re.M)
+    pat_carpeta = re.compile("^" + config.PATRON_CODIGO + r"(?:_|$)")
+    pat_yaml = re.compile(r"^codigo:\s*[\"']?" + config.PATRON_CODIGO, re.M)
 
     for nombre in nombres:
-        nombre = a_texto(nombre)
         ruta = os.path.join(base, nombre)
         if not os.path.isdir(ruta):
             continue
         m = pat_carpeta.match(nombre)
         if m:
-            encontrados.add("MAO-%s-%s" % (m.group(1), m.group(2)))
+            encontrados.add(config.formato_codigo(m.group(1), int(m.group(2))))
         ficha = os.path.join(ruta, "ficha.yaml")
         if os.path.isfile(ficha):
             try:
                 with io.open(ficha, "r", encoding="utf-8") as fh:
                     texto = fh.read()
                 for cm in pat_yaml.finditer(texto):
-                    encontrados.add(cm.group(1))
+                    encontrados.add(config.formato_codigo(cm.group(1), int(cm.group(2))))
             except (IOError, OSError, UnicodeDecodeError):
                 pass
     return encontrados
@@ -212,7 +176,7 @@ def codigos_existentes(base):
 def siguiente_numero(codigos, romano):
     nums = []
     for codigo in codigos:
-        m = fullmatch(r"MAO-([IVXLCDM]+)-(\d{2})", codigo)
+        m = re.fullmatch(config.PATRON_CODIGO, codigo)
         if m and m.group(1) == romano:
             nums.append(int(m.group(2)))
     return max(nums) + 1 if nums else 1
@@ -281,7 +245,7 @@ def pedir_codigo(existentes):
             continue
         break
 
-    sugerencia = "MAO-%s-%02d" % (romano, siguiente_numero(existentes, romano))
+    sugerencia = config.formato_codigo(romano, siguiente_numero(existentes, romano))
     print("  Sugerencia: %s (siguiente número libre en el cuaderno %s)" % (sugerencia, romano))
 
     # 2) Código (acepta la sugerencia, solo el número, o el código completo)
@@ -290,13 +254,13 @@ def pedir_codigo(existentes):
         if not entrada:
             codigo = sugerencia
         elif fullmatch(r"\d+", entrada):
-            codigo = "MAO-%s-%02d" % (romano, int(entrada))
+            codigo = config.formato_codigo(romano, int(entrada))
         else:
             codigo = entrada.replace(" ", "")
 
-        m = fullmatch(r"MAO-([IVXLCDM]+)-(\d{2})", codigo)
+        m = re.fullmatch(config.PATRON_CODIGO, codigo)
         if not m:
-            print("  Formato incorrecto. Debe ser como MAO-I-01 (dos dígitos).")
+            print("  Formato incorrecto. Debe ser como %s (dos dígitos)." % config.EJEMPLO_CODIGO)
             continue
         if not es_romano_valido(m.group(1)):
             print("  El número romano no es válido (ej. I, II, III, IV...).")
@@ -341,14 +305,16 @@ def pedir_reactivos():
 
 
 def pedir_atmosfera():
-    opciones = {"AIRE": "aire", "AIR": "aire", "N2": "N2", "AR": "Ar"}
+    opciones = {a.upper(): a for a in config.ATMOSFERAS}
+    opciones.setdefault("AIR", "aire")
+    lista = "/".join(config.ATMOSFERAS)
     while True:
-        valor = leer("Atmósfera [aire/N2/Ar] (Enter = aire): ").strip()
+        valor = leer("Atmósfera [%s] (Enter = %s): " % (lista, config.ATMOSFERA_POR_DEFECTO)).strip()
         if not valor:
-            return "aire"
+            return config.ATMOSFERA_POR_DEFECTO
         if valor.upper() in opciones:
             return opciones[valor.upper()]
-        print("  Opciones válidas: aire, N2, Ar.")
+        print("  Opciones válidas: %s." % ", ".join(config.ATMOSFERAS))
 
 
 def pedir_estado():
@@ -377,14 +343,35 @@ def confirmar():
         print("  Respondé s (sí) o n (no).")
 
 
+def pedir_plantilla(argumento=None):
+    """Plantilla de dibujo: la del argumento (si es válida) o se pregunta."""
+    if argumento is not None:
+        if plantillas.es_valida(argumento):
+            return plantillas.obtener(argumento).numero
+        print("  La plantilla '%s' no existe." % argumento)
+    print("Plantillas de dibujo:")
+    for numero in plantillas.numeros_disponibles():
+        p = plantillas.PLANTILLAS[numero]
+        print("  %d) %s: %s" % (numero, p.nombre, p.descripcion))
+    disponibles = "/".join(str(n) for n in plantillas.numeros_disponibles())
+    while True:
+        valor = leer("Plantilla [%s] (Enter = %d): " % (disponibles, plantillas.POR_DEFECTO)).strip()
+        if not valor:
+            return plantillas.POR_DEFECTO
+        if plantillas.es_valida(valor):
+            return plantillas.obtener(valor).numero
+        print("  Elegí un número de la lista.")
+
+
 def pedir_carpeta_datos(raiz):
     """Elige Reacciones_prueba/ (desarrollo) o Reacciones/ (datos reales)."""
     while True:
-        respuesta = leer("\xbfUsar carpeta de pruebas Reacciones_prueba? (s/n, Enter = s): ").strip().lower()
+        respuesta = leer("\xbfUsar carpeta de pruebas %s? (s/n, Enter = s): "
+                         % config.CARPETA_PRUEBAS).strip().lower()
         if not respuesta or respuesta in ("s", "si", "sí"):
-            nombre = "Reacciones_prueba"
+            nombre = config.CARPETA_PRUEBAS
         elif respuesta in ("n", "no"):
-            nombre = "Reacciones"
+            nombre = config.CARPETA_REAL
         else:
             print("  Respondé s (sí) o n (no).")
             continue
@@ -421,6 +408,7 @@ def mostrar_resumen(d):
     print("Rendimiento:  %s" % (d["rendimiento"] or "-"))
     print("Estado:       %s" % d["estado"])
     print("Otro/coment.: %s" % (d["otro_comentario"] or "-"))
+    print("Plantilla:    %s" % d["plantilla"])
     print("=" * 56)
 
 
@@ -459,6 +447,7 @@ def construir_yaml(d):
         "rendimiento: " + yq(d["rendimiento"]),
         "estado: " + yq(d["estado"]),
         "otro_comentario: " + yq(d["otro_comentario"]),
+        "plantilla: %d" % d["plantilla"],
     ]
     return "\n".join(lineas) + "\n"
 
@@ -485,7 +474,7 @@ def guardar(d, base):
             creado_base = True
         os.makedirs(ruta)          # exist_ok=False: nunca sobrescribe
         creado = True
-        for subcarpeta in ("RMN", "CGMS", "otros"):
+        for subcarpeta in config.SUBCARPETAS:
             os.mkdir(os.path.join(ruta, subcarpeta))
         # O_EXCL: falla si alguien creó el archivo mientras tanto.
         fd = os.open(ruta_ficha, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
@@ -502,7 +491,7 @@ def guardar(d, base):
     return ruta
 
 
-def dibujar_esquema(ruta_ficha, plantilla=2):
+def dibujar_esquema(ruta_ficha, plantilla):
     """Genera el esquema 2D; si falla, avisa pero conserva la ficha."""
     try:
         import dibujar_reaccion
@@ -518,15 +507,13 @@ def dibujar_esquema(ruta_ficha, plantilla=2):
 # --------------------------------------------------------------------------
 
 def main():
-    plantilla = 2
-    if len(sys.argv) > 1 and sys.argv[1] in ("1", "2"):
-        plantilla = int(sys.argv[1])
     raiz = os.getcwd()
     print("=== Nueva ficha de reaccion ===")
     print("Ctrl+C en cualquier momento cancela sin crear nada.\n")
 
+    plantilla = pedir_plantilla(sys.argv[1] if len(sys.argv) > 1 else None)
     base = pedir_carpeta_datos(raiz)
-    print("Guardando en: %s" % a_texto(base))
+    print("Guardando en: %s" % base)
     print("(la carpeta se crea recién cuando confirmes el guardado)\n")
 
     existentes = codigos_existentes(base)
@@ -534,7 +521,7 @@ def main():
     descripcion, nombre_carpeta = pedir_descripcion(base, codigo)
 
     nombre = pedir_texto_requerido("Nombre de la reacción: ")
-    fecha_default = TEXTO(datetime.date.today().isoformat())
+    fecha_default = datetime.date.today().isoformat()
     fecha = leer("Fecha [%s]: " % fecha_default).strip() or fecha_default
 
     producto = pedir_texto_requerido("Nombre del producto esperado: ")
@@ -574,6 +561,7 @@ def main():
         "rendimiento": rendimiento,
         "estado": estado,
         "otro_comentario": otro_comentario,
+        "plantilla": plantilla,
     }
 
     mostrar_resumen(datos)
@@ -584,9 +572,8 @@ def main():
     ruta = guardar(datos, base)
     print("\nListo. Ficha creada en:")
     print("  %s" % os.path.join(ruta, "ficha.yaml"))
-    print("  %s" % os.path.join(ruta, "RMN"))
-    print("  %s" % os.path.join(ruta, "CGMS"))
-    print("  %s" % os.path.join(ruta, "otros"))
+    for subcarpeta in config.SUBCARPETAS:
+        print("  %s" % os.path.join(ruta, subcarpeta))
     print("")
     dibujar_esquema(os.path.join(ruta, "ficha.yaml"), plantilla)
 
