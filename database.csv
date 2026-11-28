@@ -68,8 +68,8 @@ Carbonato de potasio,C(=O)([O-])[O-].[K+].[K+]),
 indol,C1=CC=C2C(=C1)C=CN2,"Indole, 3-Benzopyrrole, 1-benzazole;indole;1H-Indole;2,3-Benzopyrrole;Indol;Benzopyrrole;1-Benzo(b)pyrrole;1-H-indole"
 2-bromoaniline,C1=CC=C(C(=C1)N)Br,"o-Bromoaniline;Benzenamine, 2-bromo-;Aniline, o-bromo-;o-Aminobromobenzene;2-bromobenzenamine;2-bromophenylamine;2-bromo-aniline;ortho-bromoaniline"
 anilina,C1=CC=C(C=C1)N,"Huile D'aniline;D'aniline;Aniline and homologs;Aniline and homologues;8-aniline;Aniline(13c6);Aniline, ACS  Grade;aniline--nitric acid (1/1)"
-N-bromosuccinimida,O=C1CCC(=O)N1Br,
-2-bromoanilina,C1=CC=C(C(=C1)N)Br,"o-Bromoaniline;Benzenamine, 2-bromo-;Aniline, o-bromo-;o-Aminobromobenzene;2-bromobenzenamine;2-bromophenylamine;2-bromo-aniline;ortho-bromoaniline"
+2-bromoanilina,C1=CC=C(C(=C1)N)Br,"2 bromo anilina;2 bromoaniline;2-bromo-anilina;o-Bromoaniline;o-bromoanilina;o-Aminobromobenzene;2-bromobenzenamine;2-bromophenylamine;2-bromo-aniline;ortho-bromoaniline"
 aniline,C1=CC=C(C=C1)N,"Huile D'aniline;D'aniline;Aniline and homologs;Aniline and homologues;8-aniline;Aniline(13c6);Aniline, ACS  Grade;aniline--nitric acid (1/1)"
-NBS,C1CC(=O)N(C1=O)Br,"n-bromobutanimide;N-Bromosuccinimide;1-Bromopyrrolidine-2,5-dione;Succinbromide;N-Bromosuccimide;1-Bromo-2,5-pyrrolidinedione;2,5-Pyrrolidinedione, 1-bromo-;Succinimide, N-bromo-"
-o-bromoanilina,Nc1ccccc1Br,
+NBS,C1CC(=O)N(C1=O)Br,"n-bromobutanimide;N-Bromosuccinimide;N-bromosuccinimida;1-Bromopyrrolidine-2,5-dione;Succinbromide;N-Bromosuccimide;1-Bromo-2,5-pyrrolidinedione;2,5-Pyrrolidinedione, 1-bromo-;Succinimide, N-bromo-"
+
+aminobenceno,N1cccccc1,

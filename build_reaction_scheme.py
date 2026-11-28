@@ -45,8 +45,13 @@ ARROW_GAP = 14.0  # clearance between a structure edge and an arrow end
 COND_DY = 22.0    # first conditions line offset above a horizontal arrow
 
 
-def _fragment_for(smiles: str, frag_id: int, first_atom_id: int):
-    """Return (fragment_element, next_id, bbox) with globally unique ids, centered on 0,0."""
+def _fragment_for(smiles: str, frag_id: int, first_atom_id: int,
+                  escala: float = 1.0, margen: float = 0.0):
+    """Return (fragment_element, next_id, bbox) with globally unique ids, centered on 0,0.
+
+    escala reduce el dibujo (util para el reactivo sobre la flecha).
+    margen suma espacio para etiquetas atomicas (Br, NH2, etc.) en el bbox.
+    """
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         raise ValueError(f"invalid SMILES: {smiles}")
@@ -73,10 +78,14 @@ def _fragment_for(smiles: str, frag_id: int, first_atom_id: int):
         xs.append(x)
         ys.append(y)
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    pts = []
     for n in frag.iter("n"):
         x, y = map(float, n.get("p").split())
-        n.set("p", f"{x - cx} {y - cy}")
-    half_w, half_h = (max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2
+        nx, ny = (x - cx) * escala, (y - cy) * escala
+        n.set("p", f"{nx} {ny}")
+        pts.append((nx, ny))
+    half_w = (max(p[0] for p in pts) - min(p[0] for p in pts)) / 2 + margen
+    half_h = (max(p[1] for p in pts) - min(p[1] for p in pts)) / 2 + margen
     return frag, nid, (half_w, half_h)
 
 
@@ -171,7 +180,8 @@ def build_scheme(steps, out_cdxml, out_png=None, title=None, cols=4,
     above_bbox = (0.0, 0.0)
     if above_smiles and plantilla == 2:
         above_id = new_obj()
-        above_frag, next_id, above_bbox = _fragment_for(above_smiles, above_id, next_id)
+        above_frag, next_id, above_bbox = _fragment_for(
+            above_smiles, above_id, next_id, escala=0.75, margen=12.0)
 
     max_w = max(2 * b[0] for _, _, b, _ in built)
     cell_w = max(CELL_W, max_w + 150)   # global column pitch (+ arrow and text room)
@@ -248,7 +258,7 @@ def build_scheme(steps, out_cdxml, out_png=None, title=None, cols=4,
             mid_x = (tail_x + head_x) / 2
             if i == 0 and above_frag is not None:
                 # Justo encima de la flecha: borde inferior a 8 unidades.
-                _place(above_frag, mid_x, ay - above_bbox[1] - 8)
+                _place(above_frag, mid_x, ay - above_bbox[1] - 10)
                 page.append(above_frag)
             for k, line in enumerate(cond):
                 add_text(mid_x, ay - COND_DY - 14 * (len(cond) - 1 - k),
