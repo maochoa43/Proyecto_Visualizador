@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reacciones</title>
+  <link rel="stylesheet" href="/web/estilo.css">
+</head>
+<body>
+  <header>
+    <h1>Reacciones <span id="carpeta" class="carpeta"></span></h1>
+    <div class="controles">
+      <input id="buscar" type="search" autofocus
+             placeholder="Buscar por código, reacción, producto o sinónimo…">
+      <select id="estado" aria-label="Filtrar por estado">
+        <option value="">Todos los estados</option>
+        <option value="planificada">Planificada</option>
+        <option value="en curso">En curso</option>
+        <option value="completada">Completada</option>
+        <option value="fallida">Fallida</option>
+      </select>
+      <select id="orden" aria-label="Ordenar">
+        <option value="codigo">Ordenar por código</option>
+        <option value="fecha-desc">Más recientes primero</option>
+        <option value="fecha-asc">Más antiguas primero</option>
+      </select>
+    </div>
+    <p id="contador" class="contador"></p>
+  </header>
+
+  <main>
+    <table>
+      <thead>
+        <tr>
+          <th>Esquema</th>
+          <th>Código</th>
+          <th>Reacción</th>
+          <th>Producto</th>
+          <th>Fecha</th>
+          <th>Estado</th>
+          <th>Rend.</th>
+        </tr>
+      </thead>
+      <tbody id="filas"></tbody>
+    </table>
+    <p id="vacio" class="vacio" hidden>No hay reacciones que coincidan con la búsqueda.</p>
+  </main>
+
+  <script src="/web/app.js"></script>
+</body>
+</html>

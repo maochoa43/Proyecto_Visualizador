@@ -1,0 +1,94 @@
+:root {
+  --fondo: #f6f7f9;
+  --tarjeta: #ffffff;
+  --texto: #1f2933;
+  --suave: #6b7785;
+  --borde: #dde2e8;
+  --acento: #2b6cb0;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: var(--fondo);
+  color: var(--texto);
+}
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--tarjeta);
+  border-bottom: 1px solid var(--borde);
+  padding: 16px 24px 8px;
+}
+
+h1 { margin: 0 0 12px; font-size: 1.5rem; }
+.carpeta { color: var(--suave); font-weight: normal; font-size: 1rem; }
+
+.controles { display: flex; gap: 8px; flex-wrap: wrap; }
+.controles input {
+  flex: 1 1 320px;
+  font-size: 1.05rem;
+  padding: 8px 12px;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+}
+.controles input:focus { outline: 2px solid var(--acento); border-color: transparent; }
+.controles select {
+  padding: 8px;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  background: var(--tarjeta);
+  font-size: 0.95rem;
+}
+
+.contador { color: var(--suave); margin: 8px 0 0; font-size: 0.9rem; }
+
+main { padding: 16px 24px 40px; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--tarjeta);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  overflow: hidden;
+}
+th, td { padding: 10px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--borde); }
+th { background: #eef1f5; font-size: 0.85rem; color: var(--suave); text-transform: uppercase; letter-spacing: 0.03em; }
+tbody tr:hover { background: #f3f7fc; }
+
+td.esquema { width: 200px; }
+td.esquema img { max-width: 180px; max-height: 90px; display: block; background: #fff; }
+.sin-imagen { color: var(--suave); font-size: 0.85rem; font-style: italic; }
+
+td.codigo { font-weight: 600; white-space: nowrap; }
+td.fecha, td.rendimiento { white-space: nowrap; }
+.sinonimos { color: var(--suave); font-size: 0.85rem; }
+
+.marca { margin-left: 6px; cursor: help; }
+.marca.error { color: #c53030; }
+.marca.aviso { color: #b7791f; }
+
+.estado {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.estado-planificada { background: #e2e8f0; color: #2d3748; }
+.estado-en-curso    { background: #bee3f8; color: #2a4365; }
+.estado-completada  { background: #c6f6d5; color: #22543d; }
+.estado-fallida     { background: #fed7d7; color: #742a2a; }
+
+.vacio { color: var(--suave); text-align: center; padding: 24px; }
+
+@media (max-width: 700px) {
+  header, main { padding-left: 12px; padding-right: 12px; }
+  td.esquema { width: auto; }
+  td.esquema img { max-width: 120px; }
+}
