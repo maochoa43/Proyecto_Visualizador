@@ -51,6 +51,16 @@ class Catalogo(unittest.TestCase):
 
 
 class Configuracion(unittest.TestCase):
+    def test_atmosferas(self):
+        self.assertEqual(config.ATMOSFERAS, ("aire", "N2", "Ar", "CO2", "O2"))
+        self.assertIn(config.ATMOSFERA_POR_DEFECTO, config.ATMOSFERAS)
+
+    def test_validador_acepta_co2_y_o2(self):
+        for atm in ("CO2", "O2"):
+            rep = vf.Reporte("MAO-I-01_x")
+            vf.revisar_opciones({"atmosfera": atm}, rep)
+            self.assertEqual(rep.errores, [], atm)
+
     def test_formato_codigo(self):
         self.assertEqual(config.formato_codigo("II", 3), config.INICIALES + "-II-03")
 

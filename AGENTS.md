@@ -48,7 +48,7 @@ Proyecto\_visualizador/   ← el código, FUERA de Reacciones/
 
 &#x20; smiles opcional), reactivos (nombre, equivalentes, mmol), solvente, atmosfera
 
-&#x20; (aire/N2/Ar), temperatura, tiempo, rendimiento, estado
+&#x20; (aire/N2/Ar/CO2/O2), temperatura, tiempo, rendimiento, estado
 
 &#x20; (planificada/en curso/completada/fallida), otro\_comentario.
 

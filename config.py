@@ -28,7 +28,7 @@ CARPETA_REAL = "Reacciones"
 SUBCARPETAS = ("RMN", "CGMS", "otros")
 
 # Valores permitidos en la ficha.
-ATMOSFERAS = ("aire", "N2", "Ar")
+ATMOSFERAS = ("aire", "N2", "Ar", "CO2", "O2")
 ATMOSFERA_POR_DEFECTO = "aire"
 ESTADOS = ("planificada", "en curso", "completada", "fallida")
 ESTADO_POR_DEFECTO = "en curso"

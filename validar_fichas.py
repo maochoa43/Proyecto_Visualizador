@@ -19,16 +19,19 @@ Termina con código 1 si encontró algún ERROR (útil para automatizar).
 
 from __future__ import print_function, unicode_literals
 
+import csv
 import datetime
 import io
 import os
 import re
 import sys
+import unicodedata
 
 import config
 import plantillas
-# Reutilizamos las reglas del generador para que ambos coincidan siempre.
-from nueva_reaccion import es_romano_valido
+import reglas
+# Las mismas reglas que usa el generador (reglas.py), para que ambos coincidan siempre.
+from reglas import es_romano_valido
 
 ESTADOS = config.ESTADOS
 fullmatch = re.fullmatch
@@ -53,7 +56,13 @@ PATRON_CARPETA = re.compile(r"^(" + re.escape(config.INICIALES)
                             + r"-[IVXLCDM]+-\d{2})_([A-Za-z0-9-]+)$")
 CARACTERES_CARPETA = re.compile(r"^[A-Za-z0-9_-]+$")
 CARACTERES_ARCHIVO = re.compile(r"^[A-Za-z0-9._-]+$")
-PATRON_NUMERO = re.compile(r"^\s*(-?\d+(?:[.,]\d+)?)\s*%?\s*$")
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+# Archivos de datos que se revisan: (nombre, columnas esperadas, columna del SMILES,
+# avisar si falta el SMILES). En abreviaturas.csv el SMILES es opcional.
+ARCHIVOS_CSV = (
+    ("database.csv", ("nombre", "smiles", "sinonimos"), 1, True),
+    ("abreviaturas.csv", ("abreviatura", "nombres", "smiles"), 2, False),
+)
 
 ATMOSFERAS = config.ATMOSFERAS
 SUBCARPETAS = config.SUBCARPETAS
@@ -184,14 +193,11 @@ def revisar_fecha(datos, rep):
     fecha = datos.get("fecha")
     if vacio(fecha):
         return
-    if isinstance(fecha, datetime.datetime):
-        fecha = fecha.date()
-    if not isinstance(fecha, datetime.date):
-        try:
-            fecha = datetime.datetime.strptime(str(fecha).strip(), "%Y-%m-%d").date()
-        except ValueError:
-            rep.error("La fecha '%s' no es válida; debe ser AAAA-MM-DD (ej. 2026-11-28)." % fecha)
-            return
+    valida = reglas.fecha_valida(fecha)
+    if valida is None:
+        rep.error("La fecha '%s' no es válida; debe ser AAAA-MM-DD (ej. 2026-11-28)." % fecha)
+        return
+    fecha = valida
     if fecha > datetime.date.today():
         rep.aviso("La fecha %s está en el futuro." % fecha.isoformat())
 
@@ -269,11 +275,8 @@ def revisar_rendimiento(datos, rep):
         if estado == "completada":
             rep.aviso("La reacción está 'completada' pero no tiene rendimiento.")
         return
-    m = PATRON_NUMERO.match(str(rend))
-    if not m:
-        return  # texto libre (ej. "trazas"): se acepta
-    valor = float(m.group(1).replace(",", "."))
-    if valor < 0 or valor > 100:
+    # Texto libre (ej. "trazas") se acepta; solo se avisa si es un número fuera de rango.
+    if not reglas.rendimiento_en_rango(rend):
         rep.aviso("El rendimiento %s está fuera de 0–100 %%." % rend)
 
 
@@ -331,6 +334,86 @@ def marcar_repetidos(reportes):
 # Programa principal
 # --------------------------------------------------------------------------
 
+# --------------------------------------------------------------------------
+# Archivos de datos (database.csv, abreviaturas.csv)
+# --------------------------------------------------------------------------
+
+def _clave_nombre(texto):
+    """Compara nombres sin importar tildes, mayúsculas, espacios ni guiones."""
+    texto = unicodedata.normalize("NFKD", texto.lower())
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "", texto)
+
+
+def revisar_filas_csv(nombre, filas, columnas, col_smiles, avisar_sin_smiles=True):
+    """Revisa las filas de un CSV ya leído. Devuelve un Reporte."""
+    rep = Reporte(nombre)
+    if not filas:
+        rep.error("El archivo está vacío.")
+        return rep
+    encabezado = [c.strip().lower() for c in filas[0]]
+    if tuple(encabezado) != tuple(columnas):
+        rep.error("La primera línea debería ser: %s." % ",".join(columnas))
+    vistos = {}
+    sin_smiles = []
+    for linea, fila in enumerate(filas[1:], 2):
+        if not any(c.strip() for c in fila):
+            continue   # línea vacía
+        if len(fila) != len(columnas):
+            rep.error("Línea %d: tiene %d columnas en lugar de %d (¿una coma o comilla de más?)."
+                      % (linea, len(fila), len(columnas)))
+            continue
+        nombre_fila = fila[0].strip()
+        clave = _clave_nombre(nombre_fila)
+        if clave in vistos:
+            rep.aviso("Línea %d: '%s' está repetido (también en la línea %d)."
+                      % (linea, nombre_fila, vistos[clave]))
+        else:
+            vistos[clave] = linea
+        smiles = fila[col_smiles].strip()
+        if not smiles:
+            sin_smiles.append(nombre_fila)
+        elif Chem is not None and Chem.MolFromSmiles(smiles) is None:
+            rep.error("Línea %d: el SMILES de '%s' no es válido (%s)." % (linea, nombre_fila, smiles))
+    if sin_smiles and avisar_sin_smiles:
+        muestra = ", ".join(sin_smiles[:MAX_ARCHIVOS_LISTADOS])
+        if len(sin_smiles) > MAX_ARCHIVOS_LISTADOS:
+            muestra += " y %d más" % (len(sin_smiles) - MAX_ARCHIVOS_LISTADOS)
+        rep.aviso("Sin SMILES (no se podrán dibujar): %s." % muestra)
+    return rep
+
+
+def revisar_archivo_csv(ruta, columnas, col_smiles, avisar_sin_smiles=True):
+    nombre = os.path.basename(ruta)
+    if not os.path.isfile(ruta):
+        rep = Reporte(nombre)
+        rep.error("No se encontró el archivo.")
+        return rep
+    try:
+        with io.open(ruta, "r", encoding="utf-8-sig", newline="") as fh:
+            filas = list(csv.reader(fh))
+    except UnicodeDecodeError:
+        rep = Reporte(nombre)
+        rep.error("No está guardado en UTF-8.")
+        return rep
+    except (IOError, OSError, csv.Error) as exc:
+        rep = Reporte(nombre)
+        rep.error("No se pudo leer: %s" % exc)
+        return rep
+    return revisar_filas_csv(nombre, filas, columnas, col_smiles, avisar_sin_smiles)
+
+
+def imprimir_reporte(rep):
+    if not rep.errores and not rep.avisos:
+        print("[OK]  %s" % rep.carpeta)
+        return
+    print("[%s]  %s" % ("ERROR" if rep.errores else "AVISO", rep.carpeta))
+    for texto in rep.errores:
+        print("        ERROR: %s" % texto)
+    for texto in rep.avisos:
+        print("        AVISO: %s" % texto)
+
+
 def main():
     nombre_base = sys.argv[1] if len(sys.argv) > 1 else CARPETA_POR_DEFECTO
     base = os.path.abspath(nombre_base)
@@ -341,12 +424,11 @@ def main():
     carpetas = sorted(n for n in os.listdir(base) if os.path.isdir(os.path.join(base, n)))
     print("=== Validador de fichas ===")
     print("Revisando: %s  (solo lectura, no se cambia nada)\n" % base)
-    if not carpetas:
-        print("La carpeta no tiene reacciones.")
-        return 0
 
     reportes = [revisar_carpeta(base, n) for n in carpetas]
     marcar_repetidos(reportes)
+    if not carpetas:
+        print("La carpeta no tiene reacciones.")
 
     correctas = con_errores = con_avisos = 0
     for rep in reportes:
@@ -356,21 +438,23 @@ def main():
             con_avisos += 1
         else:
             correctas += 1
-            print("[OK]  %s" % rep.carpeta)
-            continue
-        print("[%s]  %s" % ("ERROR" if rep.errores else "AVISO", rep.carpeta))
-        for texto in rep.errores:
-            print("        ERROR: %s" % texto)
-        for texto in rep.avisos:
-            print("        AVISO: %s" % texto)
+        imprimir_reporte(rep)
+
+    print("\n--- Archivos de datos ---")
+    reportes_csv = [revisar_archivo_csv(os.path.join(RAIZ, nombre), columnas, col, avisar)
+                    for nombre, columnas, col, avisar in ARCHIVOS_CSV]
+    for rep in reportes_csv:
+        imprimir_reporte(rep)
+    csv_con_errores = sum(1 for rep in reportes_csv if rep.errores)
 
     print("\n" + "=" * 56)
     print("%d fichas revisadas: %d correctas, %d con errores, %d solo con avisos."
           % (len(reportes), correctas, con_errores, con_avisos))
+    print("Archivos de datos con errores: %d de %d." % (csv_con_errores, len(reportes_csv)))
     if Chem is None:
         print("(RDKit no está disponible: no se revisaron los SMILES.)")
     print("ERROR = hay que corregirlo.  AVISO = conviene revisarlo.")
-    return 1 if con_errores else 0
+    return 1 if con_errores or csv_con_errores else 0
 
 
 if __name__ == "__main__":

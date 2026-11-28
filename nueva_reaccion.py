@@ -11,7 +11,10 @@ Uso (terminal de Windows):
 Crea, al confirmar, una carpeta <CODIGO>_<descripcion>/ con las
 subcarpetas RMN/, CGMS/ y otros/, y dentro un ficha.yaml en UTF-8.
 Nunca sobrescribe nada: si el código ya existe, lo avisa y vuelve a
-preguntar. Ctrl+C cancela sin crear absolutamente nada.
+preguntar. Ctrl+C cancela sin crear absolutamente nada (tampoco se agregan
+reactivos a database.csv: eso ocurre recién al confirmar el guardado).
+
+En cualquier pregunta, escribir  <  o  atras  vuelve a la pregunta anterior.
 
 Requiere Python 3.
 """
@@ -27,6 +30,9 @@ import unicodedata
 import config
 import database_reactivos as db
 import plantillas
+import reglas
+# Números romanos: definidos en reglas.py (compartidos con el validador).
+from reglas import es_romano_valido, int_a_roman, roman_a_int  # noqa: F401
 
 # Acentos correctos en la consola de Windows.
 for _stream in (sys.stdout, sys.stderr):
@@ -36,8 +42,19 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 
+# Escribir cualquiera de estas palabras en una pregunta vuelve a la anterior.
+PALABRAS_VOLVER = ("<", "atras", "atrás")
+
+
+class Volver(Exception):
+    """El usuario pidió volver a la pregunta anterior."""
+
+
 def leer(mensaje=""):
-    return input(mensaje)
+    valor = input(mensaje)
+    if valor.strip().lower() in PALABRAS_VOLVER:
+        raise Volver()
+    return valor
 
 
 def fullmatch(pattern, texto):
@@ -56,49 +73,9 @@ STOPWORDS = {
     "sobre", "como", "mas",
 }
 
-VALORES_ROMANOS = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
-
-
 # --------------------------------------------------------------------------
 # Utilidades
 # --------------------------------------------------------------------------
-
-def roman_a_int(romano):
-    """Convierte un romano canónico a entero, o devuelve None si no es válido."""
-    romano = romano.upper()
-    if not fullmatch(r"[IVXLCDM]+", romano):
-        return None
-    total = 0
-    anterior = 0
-    for ch in reversed(romano):
-        valor = VALORES_ROMANOS[ch]
-        if valor < anterior:
-            total -= valor
-        else:
-            total += valor
-            anterior = valor
-    if int_a_roman(total) != romano:   # rechaza "IIV", "VX", etc.
-        return None
-    return total
-
-
-def int_a_roman(numero):
-    tabla = [
-        (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"),
-        (100, "C"), (90, "XC"), (50, "L"), (40, "XL"),
-        (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"),
-    ]
-    salida = []
-    for valor, simbolo in tabla:
-        while numero >= valor:
-            salida.append(simbolo)
-            numero -= valor
-    return "".join(salida)
-
-
-def es_romano_valido(texto):
-    return roman_a_int(texto) is not None
-
 
 def slugify(texto):
     """Nombre seguro en minúsculas, sin acentos ni artículos, con guiones."""
@@ -194,8 +171,20 @@ def pedir_texto_requerido(mensaje):
         print("  Este dato no puede estar vacío.")
 
 
-def resolver_nombre(nombre):
-    """Asegura que el nombre esté en database.csv; devuelve sus datos."""
+def resolver_nombre(nombre, pendientes=None):
+    """Busca el nombre en database.csv; si no está, obtiene sus datos.
+
+    pendientes: diccionario donde se anotan los nombres nuevos para agregarlos
+    a database.csv recién al guardar la ficha (ver escribir_pendientes). Si es
+    None, se agregan en el momento (comportamiento anterior).
+    """
+    if pendientes is not None:
+        clave = db.normalizar(nombre)
+        for anotado, dato in pendientes.items():
+            if db.normalizar(anotado) == clave:
+                print("  Ya cargado en esta ficha: %s" % (dato["smiles"] or "(sin SMILES)"))
+                return dict(dato)
+
     dato = db.buscar_o_obtener(nombre, consultar_internet=db.preguntar_en_consola)
     if dato["origen"] == "database.csv":
         print("  En database.csv: %s" % (dato["smiles"] or "(sin SMILES)"))
@@ -210,15 +199,34 @@ def resolver_nombre(nombre):
     smiles = dato["smiles"]
     if not smiles:
         smiles = leer("  SMILES para '%s' (Enter para saltear): " % nombre).strip()
+    dato["smiles"] = smiles
+    if pendientes is not None:
+        pendientes[nombre] = dict(dato)
+        print("  Se agregará a database.csv al guardar la ficha.")
+    else:
+        _agregar_a_csv(nombre, smiles, dato["sinonimos"])
+    return dato
+
+
+def _agregar_a_csv(nombre, smiles, sinonimos):
     try:
-        if db.agregar(nombre, smiles, dato["sinonimos"]):
+        if db.agregar(nombre, smiles, sinonimos):
             print("  Agregado a database.csv: %s" % nombre)
         else:
             print("  Aviso: no se pudo agregar %s al CSV" % nombre)
     except (IOError, OSError) as exc:
         print("  Aviso: no se pudo escribir database.csv: %s" % exc)
-    dato["smiles"] = smiles
-    return dato
+
+
+def escribir_pendientes(d):
+    """Agrega a database.csv los nombres nuevos que siguen usándose en la ficha.
+
+    Si el usuario volvió atrás y cambió un nombre, el viejo ya no se agrega."""
+    usados = {db.normalizar(d["producto"])}
+    usados |= {db.normalizar(r["nombre"]) for r in d["reactivos"]}
+    for nombre, dato in d["pendientes_csv"].items():
+        if db.normalizar(nombre) in usados:
+            _agregar_a_csv(nombre, dato["smiles"], dato["sinonimos"])
 
 
 def pedir_decimal(mensaje):
@@ -233,8 +241,8 @@ def pedir_decimal(mensaje):
             print("  Número no válido. Ejemplos: 1,5 / 1.5 / 0,25")
 
 
-def pedir_codigo(existentes):
-    # 1) Cuaderno en romanos
+def pedir_cuaderno():
+    """Cuaderno en números romanos."""
     while True:
         romano = leer("Cuaderno (números romanos, ej. I, II, III): ").strip().upper()
         if not romano:
@@ -243,8 +251,13 @@ def pedir_codigo(existentes):
         if not es_romano_valido(romano):
             print("  Romano no válido. Ejemplos: I, II, III, IV, V, VI...")
             continue
-        break
+        return romano
 
+
+def pedir_codigo(existentes, romano=None):
+    """Código de la reacción; sugiere el siguiente número libre del cuaderno."""
+    if romano is None:
+        romano = pedir_cuaderno()
     sugerencia = config.formato_codigo(romano, siguiente_numero(existentes, romano))
     print("  Sugerencia: %s (siguiente número libre en el cuaderno %s)" % (sugerencia, romano))
 
@@ -288,20 +301,54 @@ def pedir_descripcion(base, codigo):
         return desc, nombre_carpeta
 
 
-def pedir_reactivos():
-    reactivos = []
-    print("Reactivos (línea vacía para terminar):")
-    i = 1
+def pedir_reactivos(pendientes=None, previos=None):
+    """Carga reactivos. Con < : en mmol vuelve a equivalentes, en equivalentes
+    vuelve al nombre, y en el nombre quita el último reactivo cargado (si no hay
+    ninguno, vuelve a la pregunta anterior).
+
+    previos: reactivos ya cargados (cuando se vuelve a esta pregunta desde una
+    posterior); se conservan y se puede seguir agregando o quitando.
+    """
+    reactivos = list(previos or [])
+    print("Reactivos (línea vacía para terminar; < quita el último):")
+    for i, r in enumerate(reactivos, 1):
+        print("  %d. %s (eq: %s, mmol: %s)" % (i, r["nombre"], fmt_num(r["equivalentes"]),
+                                              fmt_num(r["mmol"])))
     while True:
-        nombre = leer("  Reactivo %d - nombre: " % i).strip()
+        i = len(reactivos) + 1
+        try:
+            nombre = leer("  Reactivo %d - nombre: " % i).strip()
+        except Volver:
+            if not reactivos:
+                raise                     # vuelve a la pregunta anterior
+            quitado = reactivos.pop()
+            print("  Se quitó el reactivo %d (%s)." % (i - 1, quitado["nombre"]))
+            continue
         if not nombre:
-            break
-        resolver_nombre(nombre)
-        equivalente = pedir_decimal("    Equivalentes (Enter para saltear): ")
-        mmol = pedir_decimal("    mmol (Enter para saltear): ")
+            return reactivos
+        try:
+            resolver_nombre(nombre, pendientes)
+        except Volver:
+            continue                      # < en el SMILES: vuelve a pedir el nombre
+        cantidades = _pedir_cantidades()
+        if cantidades is None:
+            continue                      # < en equivalentes: vuelve a pedir el nombre
+        equivalente, mmol = cantidades
         reactivos.append({"nombre": nombre, "equivalentes": equivalente, "mmol": mmol})
-        i += 1
-    return reactivos
+
+
+def _pedir_cantidades():
+    """(equivalentes, mmol); None si el usuario volvió al nombre."""
+    while True:
+        try:
+            equivalente = pedir_decimal("    Equivalentes (Enter para saltear): ")
+        except Volver:
+            return None
+        try:
+            mmol = pedir_decimal("    mmol (Enter para saltear): ")
+        except Volver:
+            continue                      # vuelve a equivalentes
+        return equivalente, mmol
 
 
 def pedir_atmosfera():
@@ -333,9 +380,52 @@ def pedir_estado():
         print("  Elegí un número de la lista o escribí el nombre del estado.")
 
 
+def preguntar_si_no(mensaje):
+    while True:
+        respuesta = leer(mensaje + " (s/n): ").strip().lower()
+        if respuesta in ("s", "si", "sí"):
+            return True
+        if respuesta in ("n", "no"):
+            return False
+        print("  Respondé s (sí) o n (no).")
+
+
+def pedir_fecha():
+    """Fecha AAAA-MM-DD real (Enter = hoy); pide confirmar si es futura."""
+    hoy = datetime.date.today()
+    while True:
+        texto = leer("Fecha [%s]: " % hoy.isoformat()).strip() or hoy.isoformat()
+        fecha = reglas.fecha_valida(texto)
+        if fecha is None:
+            print("  Fecha no válida. Usá el formato AAAA-MM-DD (ej. %s)." % hoy.isoformat())
+            continue
+        if fecha > hoy and not _confirmar_o_repetir("  La fecha %s está en el futuro. ¿Es correcta?"
+                                                    % fecha.isoformat()):
+            continue
+        return fecha.isoformat()
+
+
+def _confirmar_o_repetir(mensaje):
+    """Sí/no dentro de una pregunta: < cuenta como 'no' (vuelve a pedir el mismo dato)."""
+    try:
+        return preguntar_si_no(mensaje)
+    except Volver:
+        return False
+
+
+def pedir_rendimiento():
+    """Texto libre (ej. 85 %, trazas); si es un número fuera de 0-100 % pide confirmar."""
+    while True:
+        texto = leer("Rendimiento (Enter para saltear): ").strip()
+        if reglas.rendimiento_en_rango(texto):
+            return texto
+        if _confirmar_o_repetir("  El rendimiento %s está fuera de 0-100 %%. ¿Es correcto?" % texto):
+            return texto
+
+
 def confirmar():
     while True:
-        respuesta = leer("\xbfGuardar? (s/n): ").strip().lower()
+        respuesta = leer("\xbfGuardar? (s/n, < para volver y corregir): ").strip().lower()
         if respuesta in ("s", "si", "sí"):
             return True
         if respuesta in ("n", "no"):
@@ -503,79 +593,171 @@ def dibujar_esquema(ruta_ficha, plantilla):
 
 
 # --------------------------------------------------------------------------
+# Pasos: una pregunta por paso. Cada paso guarda su respuesta en el
+# diccionario d. Con < (o atras) se vuelve al paso anterior.
+# --------------------------------------------------------------------------
+
+def paso_plantilla(d):
+    d["plantilla"] = pedir_plantilla()
+
+
+def paso_carpeta(d):
+    base = pedir_carpeta_datos(d["raiz"])
+    d["base"] = base
+    d["carpeta_datos"] = os.path.basename(base)
+    d["existentes"] = codigos_existentes(base)
+    print("  Guardando en: %s (la carpeta se crea recién al confirmar)" % base)
+
+
+def paso_cuaderno(d):
+    d["romano"] = pedir_cuaderno()
+
+
+def paso_codigo(d):
+    d["codigo"] = pedir_codigo(d["existentes"], d["romano"])
+
+
+def paso_descripcion(d):
+    d["descripcion"], d["nombre_carpeta"] = pedir_descripcion(d["base"], d["codigo"])
+
+
+def paso_nombre(d):
+    d["nombre"] = pedir_texto_requerido("Nombre de la reacción: ")
+
+
+def paso_fecha(d):
+    d["fecha"] = pedir_fecha()
+
+
+def paso_producto(d):
+    while True:
+        producto = pedir_texto_requerido("Nombre del producto esperado: ")
+        try:
+            d["producto_dato"] = resolver_nombre(producto, d["pendientes_csv"])
+        except Volver:
+            continue        # < en el SMILES del producto: vuelve a pedir el nombre
+        d["producto"] = producto
+        return
+
+
+def paso_sinonimos(d):
+    crudos = leer("Sinónimos (separados por coma, Enter para saltear): ").strip()
+    sinonimos = [s.strip() for s in crudos.split(",") if s.strip()]
+    d["sinonimos"] = sinonimos or d["producto_dato"]["sinonimos"]
+
+
+def paso_smiles(d):
+    d["smiles"] = (leer("SMILES (opcional, Enter para saltear): ").strip()
+                   or d["producto_dato"]["smiles"])
+
+
+def paso_reactivos(d):
+    d["reactivos"] = pedir_reactivos(d["pendientes_csv"], d.get("reactivos"))
+
+
+def paso_solvente(d):
+    d["solvente"] = leer("Solvente (Enter para saltear): ").strip()
+
+
+def paso_atmosfera(d):
+    d["atmosfera"] = pedir_atmosfera()
+
+
+def paso_temperatura(d):
+    d["temperatura"] = leer("Temperatura (Enter para saltear): ").strip()
+
+
+def paso_tiempo(d):
+    d["tiempo"] = leer("Tiempo (Enter para saltear): ").strip()
+
+
+def paso_rendimiento(d):
+    d["rendimiento"] = pedir_rendimiento()
+
+
+def paso_estado(d):
+    d["estado"] = pedir_estado()
+
+
+def paso_comentario(d):
+    d["otro_comentario"] = leer("Otro / comentario (Enter para saltear): ").strip()
+
+
+def paso_confirmar(d):
+    mostrar_resumen(d)
+    d["guardar"] = confirmar()
+
+
+PASOS = [
+    ("Plantilla de dibujo", paso_plantilla),
+    ("Carpeta de datos", paso_carpeta),
+    ("Cuaderno", paso_cuaderno),
+    ("Código", paso_codigo),
+    ("Descripción", paso_descripcion),
+    ("Nombre de la reacción", paso_nombre),
+    ("Fecha", paso_fecha),
+    ("Producto esperado", paso_producto),
+    ("Sinónimos", paso_sinonimos),
+    ("SMILES del producto", paso_smiles),
+    ("Reactivos", paso_reactivos),
+    ("Solvente", paso_solvente),
+    ("Atmósfera", paso_atmosfera),
+    ("Temperatura", paso_temperatura),
+    ("Tiempo", paso_tiempo),
+    ("Rendimiento", paso_rendimiento),
+    ("Estado", paso_estado),
+    ("Comentario", paso_comentario),
+    ("Resumen y guardado", paso_confirmar),
+]
+
+
+def ejecutar_pasos(pasos, d):
+    """Recorre los pasos en orden; ante < retrocede uno."""
+    i = 0
+    while i < len(pasos):
+        try:
+            pasos[i][1](d)
+            i += 1
+        except Volver:
+            if i == 0:
+                print("  Esta es la primera pregunta; no hay una anterior.")
+            else:
+                i -= 1
+                print("  <- Volviendo a: %s" % pasos[i][0])
+    return d
+
+
+# --------------------------------------------------------------------------
 # Programa principal
 # --------------------------------------------------------------------------
 
 def main():
-    raiz = os.getcwd()
     print("=== Nueva ficha de reaccion ===")
-    print("Ctrl+C en cualquier momento cancela sin crear nada.\n")
+    print("Ctrl+C en cualquier momento cancela sin crear nada.")
+    print("Para volver a la pregunta anterior escribí  <  o  atras.\n")
 
-    plantilla = pedir_plantilla(sys.argv[1] if len(sys.argv) > 1 else None)
-    base = pedir_carpeta_datos(raiz)
-    print("Guardando en: %s" % base)
-    print("(la carpeta se crea recién cuando confirmes el guardado)\n")
+    d = {"raiz": os.getcwd(), "pendientes_csv": {}}
+    pasos = list(PASOS)
+    argumento = sys.argv[1] if len(sys.argv) > 1 else None
+    if argumento is not None and plantillas.es_valida(argumento):
+        d["plantilla"] = plantillas.obtener(argumento).numero
+        pasos = pasos[1:]           # la plantilla vino como argumento: no se pregunta
+    elif argumento is not None:
+        print("  La plantilla '%s' no existe." % argumento)
 
-    existentes = codigos_existentes(base)
-    codigo = pedir_codigo(existentes)
-    descripcion, nombre_carpeta = pedir_descripcion(base, codigo)
-
-    nombre = pedir_texto_requerido("Nombre de la reacción: ")
-    fecha_default = datetime.date.today().isoformat()
-    fecha = leer("Fecha [%s]: " % fecha_default).strip() or fecha_default
-
-    producto = pedir_texto_requerido("Nombre del producto esperado: ")
-    producto_dato = resolver_nombre(producto)
-    sinonimos_crudos = leer("Sinónimos (separados por coma, Enter para saltear): ").strip()
-    sinonimos = [s.strip() for s in sinonimos_crudos.split(",") if s.strip()]
-    if not sinonimos:
-        sinonimos = producto_dato["sinonimos"]
-    smiles = (leer("SMILES (opcional, Enter para saltear): ").strip()
-              or producto_dato["smiles"])
-
-    reactivos = pedir_reactivos()
-
-    solvente = leer("Solvente (Enter para saltear): ").strip()
-    atmosfera = pedir_atmosfera()
-    temperatura = leer("Temperatura (Enter para saltear): ").strip()
-    tiempo = leer("Tiempo (Enter para saltear): ").strip()
-    rendimiento = leer("Rendimiento (Enter para saltear): ").strip()
-    estado = pedir_estado()
-    otro_comentario = leer("Otro / comentario (Enter para saltear): ").strip()
-
-    datos = {
-        "codigo": codigo,
-        "carpeta_datos": os.path.basename(base),
-        "descripcion": descripcion,
-        "nombre_carpeta": nombre_carpeta,
-        "nombre": nombre,
-        "fecha": fecha,
-        "producto": producto,
-        "sinonimos": sinonimos,
-        "smiles": smiles,
-        "reactivos": reactivos,
-        "solvente": solvente,
-        "atmosfera": atmosfera,
-        "temperatura": temperatura,
-        "tiempo": tiempo,
-        "rendimiento": rendimiento,
-        "estado": estado,
-        "otro_comentario": otro_comentario,
-        "plantilla": plantilla,
-    }
-
-    mostrar_resumen(datos)
-    if not confirmar():
+    ejecutar_pasos(pasos, d)
+    if not d["guardar"]:
         print("\nNo se guardó nada.")
         return
 
-    ruta = guardar(datos, base)
+    ruta = guardar(d, d["base"])
+    escribir_pendientes(d)          # recién ahora se tocan database.csv
     print("\nListo. Ficha creada en:")
     print("  %s" % os.path.join(ruta, "ficha.yaml"))
     for subcarpeta in config.SUBCARPETAS:
         print("  %s" % os.path.join(ruta, subcarpeta))
     print("")
-    dibujar_esquema(os.path.join(ruta, "ficha.yaml"), plantilla)
+    dibujar_esquema(os.path.join(ruta, "ficha.yaml"), d["plantilla"])
 
 
 if __name__ == "__main__":
