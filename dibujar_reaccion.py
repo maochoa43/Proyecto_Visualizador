@@ -17,6 +17,7 @@ import unicodedata
 
 import yaml
 import database_reactivos as db
+from abreviaturas import abreviar
 from build_reaction_scheme import build_scheme
 
 try:
@@ -47,8 +48,61 @@ def smiles_de(nombre, explicito=""):
     return dato["smiles"]
 
 
-def valores_flecha(datos, otros_reactivos, plantilla):
-    """Devuelve (texto_arriba, texto_abajo), con valores separados por comas."""
+# Plantilla 1: hasta este número de parámetros va una sola línea arriba y una
+# abajo; si hay más, se usan líneas de PARAMETROS_POR_LINEA parámetros cada una.
+MAX_PARAMETROS_DOS_LINEAS = 6
+PARAMETROS_POR_LINEA = 2
+
+
+def _unir_linea(items):
+    """Une (texto, es_reactivo): reactivos con ' + ' y el resto con ', '.
+
+    Ej.: [(Acetofenona, R), (KOtBu, R), (DMSO, -)] -> '+ Acetofenona + KOtBu, DMSO'
+    """
+    texto = ""
+    anterior_reactivo = False
+    for valor, es_reactivo in items:
+        if not texto:
+            texto = ("+ " + valor) if es_reactivo else valor
+        elif es_reactivo and anterior_reactivo:
+            texto += " + " + valor
+        elif es_reactivo:
+            texto += ", + " + valor
+        else:
+            texto += ", " + valor
+        anterior_reactivo = es_reactivo
+    return texto
+
+
+def repartir_plantilla1(items):
+    """Reparte los parámetros arriba/abajo de la flecha (plantilla 1).
+
+    - Hasta MAX_PARAMETROS_DOS_LINEAS: una línea arriba y una abajo, la mitad
+      en cada una; si es impar, la mayoría arriba (5 -> 3 arriba, 2 abajo).
+    - Más: líneas de PARAMETROS_POR_LINEA parámetros, con la mayoría de las
+      líneas arriba (10 -> 5 líneas: 3 arriba y 2 abajo).
+    Devuelve (lineas_arriba, lineas_abajo).
+    """
+    if not items:
+        return [], []
+    if len(items) <= MAX_PARAMETROS_DOS_LINEAS:
+        mitad = (len(items) + 1) // 2
+        grupos = [items[:mitad], items[mitad:]]
+        grupos = [g for g in grupos if g]
+        n_arriba = 1
+    else:
+        grupos = [items[i:i + PARAMETROS_POR_LINEA]
+                  for i in range(0, len(items), PARAMETROS_POR_LINEA)]
+        n_arriba = (len(grupos) + 1) // 2
+    lineas = [_unir_linea(g) for g in grupos]
+    return lineas[:n_arriba], lineas[n_arriba:]
+
+
+def valores_flecha(datos, reactivos_texto, plantilla):
+    """Devuelve (lineas_arriba, lineas_abajo) de texto junto a la flecha.
+
+    reactivos_texto: reactivos que van escritos (ya abreviados), no dibujados.
+    """
     parametros = []
     for clave in ("solvente", "atmosfera", "temperatura", "tiempo"):
         valor = datos.get(clave)
@@ -56,16 +110,17 @@ def valores_flecha(datos, otros_reactivos, plantilla):
             parametros.append(ascii_(valor))
 
     if plantilla == 1:
-        # Mitad arriba (con el reactivo como texto) y mitad abajo.
-        mitad = (len(parametros) + 1) // 2
-        arriba = []
-        if otros_reactivos:
-            arriba.append("+ " + " + ".join(otros_reactivos))
-        arriba += parametros[:mitad]
-        return ", ".join(arriba), ", ".join(parametros[mitad:])
+        items = [(r, True) for r in reactivos_texto] + [(p, False) for p in parametros]
+        return repartir_plantilla1(items)
 
-    # Plantilla 2: el reactivo va dibujado sobre la flecha; todo el texto abajo.
-    return "", ", ".join(parametros)
+    # Plantilla 2: un reactivo va dibujado sobre la flecha. Debajo, primera
+    # línea con los demás reactivos (3.º, 4.º...) y segunda con las condiciones.
+    abajo = []
+    if reactivos_texto:
+        abajo.append(", ".join(reactivos_texto))
+    if parametros:
+        abajo.append(", ".join(parametros))
+    return [], abajo
 
 
 def lineas_html(datos, otros_reactivos):
@@ -154,21 +209,31 @@ def dibujar(ruta, automatico=False, plantilla=2):
     if not smi_principal or not smi_producto:
         raise ValueError("Faltan SMILES para dibujar la reaccion")
 
+    # Nombres completos para el HTML.
     otros = [ascii_(r.get("nombre", "")) for r in reactivos[1:] if r.get("nombre")]
+
+    # Plantilla 2: se dibuja sobre la flecha el primer reactivo (desde el 2.º)
+    # que tenga SMILES; todos los demás van escritos, abreviados si se puede.
     above_smiles = ""
+    dibujado = None
     if plantilla == 2:
-        for r in reactivos[1:]:
+        for indice, r in enumerate(reactivos[1:], 1):
             smi = smiles_de(r.get("nombre", ""))
             if smi:
                 above_smiles = smi
+                dibujado = indice
                 break
+    reactivos_texto = [ascii_(abreviar(r.get("nombre", "")))
+                       for indice, r in enumerate(reactivos[1:], 1)
+                       if r.get("nombre") and indice != dibujado]
+
     rendimiento = datos.get("rendimiento")
-    texto_arriba, texto_abajo = valores_flecha(datos, otros, plantilla)
+    lineas_arriba, lineas_abajo = valores_flecha(datos, reactivos_texto, plantilla)
     pasos = [
         {"smiles": smi_principal, "name": ascii_(reactivos[0].get("nombre", ""))},
         {"smiles": smi_producto, "name": ascii_(producto.get("nombre", "")),
          "subname": ascii_(rendimiento) if rendimiento else "",
-         "conditions": [texto_arriba] if texto_arriba else []},
+         "conditions": lineas_arriba},
     ]
 
     carpeta = os.path.dirname(os.path.abspath(ruta))
@@ -182,7 +247,7 @@ def dibujar(ruta, automatico=False, plantilla=2):
     titulo = ascii_("%s: %s" % (codigo, nombre))
     build_scheme(pasos, ruta_cdxml, out_png=ruta_png, title=titulo, cols=2,
                  plantilla=plantilla, above_smiles=above_smiles,
-                 conditions_below=[texto_abajo] if texto_abajo else [])
+                 conditions_below=lineas_abajo)
     print("  CDXML: %s" % ruta_cdxml)
     print("  Image: %s" % ruta_png)
 
