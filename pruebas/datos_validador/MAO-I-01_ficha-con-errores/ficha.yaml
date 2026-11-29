@@ -1,0 +1,18 @@
+codigo: "MAO-I-02"
+nombre: "prueba con errores"
+fecha: "2026-13-45"
+carpeta: "otra-carpeta"
+producto_esperado:
+  nombre: "producto inventado"
+  sinonimos: "no es una lista"
+  smiles: "C1CC(("
+reactivos:
+  - nombre: "reactivo A"
+    equivalentes: "uno"
+    mmol: -2
+  - equivalentes: 1.0
+solvente: "THF"
+atmosfera: "oxigeno"
+estado: "terminada"
+rendimiento: ""
+temperatrua: "25"

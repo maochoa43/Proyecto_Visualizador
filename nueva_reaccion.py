@@ -481,19 +481,15 @@ def pedir_plantilla(argumento=None):
         print("  Elegí un número de la lista.")
 
 
-def pedir_carpeta_datos(raiz):
-    """Elige Reacciones_prueba/ (desarrollo) o Reacciones/ (datos reales)."""
-    while True:
-        respuesta = leer("\xbfUsar carpeta de pruebas %s? (s/n, Enter = s): "
-                         % config.CARPETA_PRUEBAS).strip().lower()
-        if not respuesta or respuesta in ("s", "si", "sí"):
-            nombre = config.CARPETA_PRUEBAS
-        elif respuesta in ("n", "no"):
-            nombre = config.CARPETA_REAL
-        else:
-            print("  Respondé s (sí) o n (no).")
-            continue
-        return os.path.join(raiz, nombre)
+RAIZ = os.path.dirname(os.path.abspath(__file__))
+
+
+def preparar_datos(raiz=None):
+    """Datos iniciales de una ficha nueva: siempre se guarda en Reacciones/ del proyecto
+    (la carpeta se crea recién al confirmar el guardado, si todavía no existe)."""
+    base = os.path.join(raiz or RAIZ, config.CARPETA_DATOS)
+    return {"raiz": raiz or RAIZ, "base": base, "carpeta_datos": config.CARPETA_DATOS,
+            "existentes": codigos_existentes(base), "pendientes_csv": {}}
 
 
 # --------------------------------------------------------------------------
@@ -629,14 +625,6 @@ def paso_plantilla(d):
     d["plantilla"] = pedir_plantilla()
 
 
-def paso_carpeta(d):
-    base = pedir_carpeta_datos(d["raiz"])
-    d["base"] = base
-    d["carpeta_datos"] = os.path.basename(base)
-    d["existentes"] = codigos_existentes(base)
-    print("  Guardando en: %s (la carpeta se crea recién al confirmar)" % base)
-
-
 def paso_cuaderno(d):
     d["romano"] = pedir_cuaderno()
 
@@ -718,7 +706,6 @@ def paso_confirmar(d):
 
 PASOS = [
     ("Plantilla de dibujo", paso_plantilla),
-    ("Carpeta de datos", paso_carpeta),
     ("Cuaderno", paso_cuaderno),
     ("Código", paso_codigo),
     ("Descripción", paso_descripcion),
@@ -764,7 +751,8 @@ def main():
     print("Ctrl+C en cualquier momento cancela sin crear nada.")
     print("Para volver a la pregunta anterior escribí  <  o  atras.\n")
 
-    d = {"raiz": os.getcwd(), "pendientes_csv": {}}
+    d = preparar_datos()
+    print("Se guarda en: %s\n" % d["base"])
     pasos = list(PASOS)
     argumento = sys.argv[1] if len(sys.argv) > 1 else None
     if argumento is not None and plantillas.es_valida(argumento):

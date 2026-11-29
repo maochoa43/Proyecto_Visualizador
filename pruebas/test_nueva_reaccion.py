@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Funciones de nueva_reaccion.py, con respuestas simuladas (no crea nada)."""
+import os
 import unittest
 from unittest import mock
 
@@ -26,6 +27,15 @@ class Plantilla(unittest.TestCase):
     def test_argumento_invalido_pregunta(self):
         with responder("9", "1"), mock.patch("builtins.print"):
             self.assertEqual(nr.pedir_plantilla("5"), 1)
+
+
+class SoloDatosReales(unittest.TestCase):
+    def test_guarda_siempre_en_reacciones_sin_preguntar(self):
+        d = nr.preparar_datos("C:/proyecto")
+        self.assertEqual(os.path.normpath(d["base"]), os.path.normpath("C:/proyecto/Reacciones"))
+        self.assertEqual(d["carpeta_datos"], "Reacciones")
+        self.assertNotIn("Carpeta de datos", [titulo for titulo, _ in nr.PASOS])
+        self.assertFalse(hasattr(nr, "pedir_carpeta_datos"))
 
 
 class Codigos(unittest.TestCase):

@@ -17,8 +17,8 @@ detalle de cada reacción (/reaccion?c=<carpeta>) con esquema, tablas y espectro
 - No carga nada de internet ni envía datos a ningún lado.
 
 Uso (terminal en la carpeta del proyecto):
-    python servidor.py                    -> muestra Reacciones_prueba/
-    python servidor.py Reacciones         -> muestra Reacciones/
+    python servidor.py                    -> muestra Reacciones/
+    python servidor.py otra_carpeta       -> muestra esa carpeta (dentro del proyecto)
     python servidor.py --abrir            -> además abre el navegador
 
 Para detenerlo: Ctrl+C en la terminal (o cerrar la ventana).
@@ -32,9 +32,12 @@ import io
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
+import tempfile
 import webbrowser
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
@@ -116,8 +119,21 @@ def listar_reacciones(base):
             "errores": rep.errores,
             "avisos": rep.avisos,
             "pendientes": pendientes(secciones_de(ruta)),
+            "tamano": tamano_carpeta(ruta),
         })
     return resultado
+
+
+def tamano_carpeta(ruta):
+    """Bytes que ocupa una carpeta con todo su contenido."""
+    total = 0
+    for actual, _, archivos in os.walk(ruta):
+        for nombre in archivos:
+            try:
+                total += os.path.getsize(os.path.join(actual, nombre))
+            except OSError:
+                pass
+    return total
 
 
 def a_json(valor):
@@ -289,8 +305,9 @@ class Manejador(BaseHTTPRequestHandler):
             return False
         return True
 
-    def es_pedido_autorizado(self):
-        """Para acciones (subir, abrir carpeta): local, desde esta misma página y con la clave."""
+    def es_pedido_autorizado(self, token_recibido=None):
+        """Para acciones (subir, abrir, takeout): local, desde esta misma página y con la clave.
+        token_recibido: si es None se toma del encabezado X-Token."""
         if not self.es_pedido_local():
             return False
         puerto = self.server.server_address[1]
@@ -299,8 +316,10 @@ class Manejador(BaseHTTPRequestHandler):
                                                   "http://localhost:%d" % puerto):
             self.enviar_json({"ok": False, "motivo": "Pedido desde otra página: rechazado."}, 403)
             return False
+        if token_recibido is None:
+            token_recibido = self.headers.get("X-Token", "")
         token = getattr(self.server, "token", "")
-        if not token or not hmac.compare_digest(self.headers.get("X-Token", ""), token):
+        if not token or not hmac.compare_digest(token_recibido, token):
             self.enviar_json({"ok": False, "motivo": "Clave de sesión incorrecta. Recargá la página."}, 403)
             return False
         return True
@@ -384,10 +403,13 @@ class Manejador(BaseHTTPRequestHandler):
     # --- acciones (POST) -----------------------------------------------------
 
     def do_POST(self):
-        if not self.es_pedido_autorizado():
-            return
         direccion = urlparse(self.path)
         partes = [p for p in unquote(direccion.path).split("/") if p]
+        if partes == ["api", "takeout"]:
+            self.takeout()              # formulario: la clave viaja dentro del formulario
+            return
+        if not self.es_pedido_autorizado():
+            return
         consulta = parse_qs(direccion.query)
         carpeta = (consulta.get("c") or [""])[0]
         seccion = (consulta.get("s") or [""])[0]
@@ -521,6 +543,59 @@ class Manejador(BaseHTTPRequestHandler):
         sys.stderr.write("  Abierto nueva.bat para cargar una reacción.\n")
         self.enviar_json({"ok": True})
 
+    def takeout(self):
+        """Respaldo: arma un .zip con las reacciones elegidas y lo manda como descarga.
+        SOLO LEE las reacciones. El zip se arma en un temporal que se borra al terminar."""
+        try:
+            largo = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            largo = 0
+        if largo <= 0 or largo > 1024 * 1024:
+            self.close_connection = True
+            self.error_texto(400, "Pedido de takeout inválido.")
+            return
+        campos = parse_qs(self.rfile.read(largo).decode("utf-8", "replace"))
+        if not self.es_pedido_autorizado((campos.get("token") or [""])[0]):
+            return
+        carpetas = list(dict.fromkeys(campos.get("c") or []))   # sin repetidas, en orden
+        incluir_base = (campos.get("base") or [""])[0] == "1"
+        if not carpetas:
+            self.error_texto(400, "No elegiste ninguna reacción para el takeout.")
+            return
+        rutas = []
+        for carpeta in carpetas:
+            ruta = carpeta_reaccion(self.server.base, carpeta)
+            if ruta is None:
+                self.error_texto(400, "La reacción '%s' no existe; takeout cancelado." % carpeta)
+                return
+            rutas.append((carpeta, ruta))
+
+        momento = datetime.datetime.now()
+        nombre_zip = "takeout_%s_%s.zip" % (os.path.basename(self.server.base),
+                                            momento.strftime("%Y-%m-%d_%H%M"))
+        carpeta_tmp = os.path.join(RAIZ, "_takeout_tmp")
+        os.makedirs(carpeta_tmp, exist_ok=True)
+        descriptor, ruta_zip = tempfile.mkstemp(suffix=".zip", dir=carpeta_tmp)
+        os.close(descriptor)
+        try:
+            armar_zip(ruta_zip, rutas, incluir_base, self.server.base, momento)
+            tamano = os.path.getsize(ruta_zip)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(tamano))
+            self.send_header("Content-Disposition", "attachment; filename=\"%s\"" % nombre_zip)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with io.open(ruta_zip, "rb") as fh:
+                shutil.copyfileobj(fh, self.wfile, 1024 * 1024)
+            sys.stderr.write("  Takeout: %d reacciones (%d bytes)\n" % (len(rutas), tamano))
+        finally:
+            try:
+                os.remove(ruta_zip)        # solo el temporal que se acaba de crear
+            except OSError:
+                pass
+
     def no_permitido(self):
         self.error_texto(405, "Operación no permitida.")
 
@@ -528,6 +603,31 @@ class Manejador(BaseHTTPRequestHandler):
 
 
 RUTA_NUEVA_BAT = os.path.join(RAIZ, "nueva.bat")
+ARCHIVOS_BASE = ("database.csv", "abreviaturas.csv")
+
+
+def armar_zip(ruta_zip, rutas, incluir_base, base, momento):
+    """Escribe el .zip del takeout: una carpeta por reacción (+ base de reactivos)."""
+    with zipfile.ZipFile(ruta_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for carpeta, ruta in rutas:
+            for actual, carpetas, archivos in os.walk(ruta):
+                carpetas.sort()
+                for nombre in sorted(archivos):
+                    completo = os.path.join(actual, nombre)
+                    relativo = os.path.relpath(completo, ruta).replace(os.sep, "/")
+                    zf.write(completo, carpeta + "/" + relativo)
+        if incluir_base:
+            for nombre in ARCHIVOS_BASE:
+                completo = os.path.join(RAIZ, nombre)
+                if os.path.isfile(completo):
+                    zf.write(completo, "base_de_reactivos/" + nombre)
+        nota = ["Takeout del Visualizador de reacciones",
+                "Fecha: %s" % momento.strftime("%Y-%m-%d %H:%M"),
+                "Carpeta de datos: %s" % os.path.basename(base),
+                "Reacciones (%d):" % len(rutas)] + ["  - " + c for c, _ in rutas]
+        if incluir_base:
+            nota.append("Incluye base de reactivos: " + ", ".join(ARCHIVOS_BASE))
+        zf.writestr("takeout.txt", "\r\n".join(nota) + "\r\n")
 
 
 def abrir_en_explorador(ruta):
@@ -560,8 +660,11 @@ def main():
         print("La carpeta de datos tiene que estar dentro del proyecto.")
         return 2
     if not os.path.isdir(base):
-        print("No existe la carpeta '%s'." % nombre_base)
-        return 2
+        if args:                         # carpeta pedida a mano que no existe
+            print("No existe la carpeta '%s'." % nombre_base)
+            return 2
+        os.makedirs(base)                # primera vez: Reacciones/ vacía
+        print("Se creó la carpeta de datos vacía: %s" % base)
 
     try:
         servidor = ThreadingHTTPServer((HOST, PUERTO), Manejador)

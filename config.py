@@ -20,9 +20,8 @@ def formato_codigo(romano, numero):
     return "%s-%s-%02d" % (INICIALES, romano, numero)
 
 
-# Carpetas de datos (dentro del proyecto).
-CARPETA_PRUEBAS = "Reacciones_prueba"
-CARPETA_REAL = "Reacciones"
+# Carpeta de datos (dentro del proyecto): una carpeta por reacción.
+CARPETA_DATOS = "Reacciones"
 
 # Tipos de archivo de cada reacción (secciones de la página de detalle).
 # - subcarpeta: carpeta dentro de la reacción.

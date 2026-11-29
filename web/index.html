@@ -33,6 +33,11 @@
         <option value="fecha-asc">Más antiguas primero</option>
       </select>
     </div>
+    <div class="barra-takeout">
+      <button type="button" id="takeout">Takeout (.zip)</button>
+      <label><input type="checkbox" id="incluir-base"> Incluir base de reactivos</label>
+      <span id="resumen-takeout" class="estado-accion">Marcá las reacciones que querés respaldar.</span>
+    </div>
     <p id="contador" class="contador"></p>
   </header>
 
@@ -40,6 +45,7 @@
     <table>
       <thead>
         <tr>
+          <th class="casilla"><input type="checkbox" id="seleccionar-todas" title="Seleccionar todas las visibles"></th>
           <th>Esquema</th>
           <th>Código</th>
           <th>Reacción</th>

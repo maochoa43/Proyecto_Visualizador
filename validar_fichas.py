@@ -6,12 +6,10 @@ validar_fichas.py
 Etapa 1 del proyecto: revisa las carpetas de reacciones y sus ficha.yaml y
 avisa en castellano qué está mal (ERROR) o conviene revisar (AVISO).
 
-SOLO LEE: nunca crea, modifica ni borra nada. Por eso se puede usar también
-sobre Reacciones/ (datos reales) sin riesgo.
+SOLO LEE: nunca crea, modifica ni borra nada.
 
 Uso (terminal en la carpeta del proyecto):
-    python validar_fichas.py                  -> revisa Reacciones_prueba/
-    python validar_fichas.py Reacciones       -> revisa Reacciones/
+    python validar_fichas.py                  -> revisa Reacciones/
     python validar_fichas.py otra_carpeta     -> revisa esa carpeta
 
 Termina con código 1 si encontró algún ERROR (útil para automatizar).
@@ -49,7 +47,7 @@ except ImportError:
     Chem = None
 
 
-CARPETA_POR_DEFECTO = config.CARPETA_PRUEBAS
+CARPETA_POR_DEFECTO = config.CARPETA_DATOS
 
 PATRON_CODIGO = config.PATRON_CODIGO
 PATRON_CARPETA = re.compile(r"^(" + re.escape(config.INICIALES)
@@ -428,7 +426,7 @@ def imprimir_reporte(rep):
 
 def main():
     nombre_base = sys.argv[1] if len(sys.argv) > 1 else CARPETA_POR_DEFECTO
-    base = os.path.abspath(nombre_base)
+    base = os.path.join(RAIZ, nombre_base)      # relativo a la carpeta del proyecto
     if not os.path.isdir(base):
         print("No existe la carpeta '%s'." % nombre_base)
         return 2

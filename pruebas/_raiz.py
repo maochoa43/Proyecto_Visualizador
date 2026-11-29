@@ -7,4 +7,5 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if RAIZ not in sys.path:
     sys.path.insert(0, RAIZ)
 
-CARPETA_FICHAS_ROTAS = os.path.join(RAIZ, "pruebas_validador")
+# Fichas rotas a propósito, para probar el validador y el servidor.
+CARPETA_FICHAS_ROTAS = os.path.join(RAIZ, "pruebas", "datos_validador")

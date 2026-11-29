@@ -10,5 +10,5 @@ python -m unittest discover -s pruebas -v
 ```
 
 Al final tiene que decir `OK`. Si dice `FAILED`, alguna parte dejó de funcionar.
-Las pruebas del validador y del servidor usan la carpeta `pruebas_validador/`; si no
+Las pruebas del validador y del servidor usan `pruebas/datos_validador/`; si no
 existe, se saltean (aparecen como `skipped`).

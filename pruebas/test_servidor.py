@@ -10,7 +10,7 @@ import _raiz
 import servidor
 
 
-@unittest.skipUnless(os.path.isdir(_raiz.CARPETA_FICHAS_ROTAS), "no existe pruebas_validador/")
+@unittest.skipUnless(os.path.isdir(_raiz.CARPETA_FICHAS_ROTAS), "no existe pruebas/datos_validador/")
 class Servidor(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

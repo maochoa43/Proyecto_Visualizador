@@ -77,9 +77,13 @@ Proyecto\_visualizador/   ← el código, FUERA de Reacciones/
 
 &#x20;  más accesos directos en el escritorio. ("Abrir carpeta", "Abrir en MestReNova" y
    "Abrir en GCMSsolution": HECHO, desde la página de detalle. Botón "Añadir entrada" en
-   la lista, que abre nueva.bat: HECHO. Pendiente: accesos directos en el escritorio.)
+   la lista, que abre nueva.bat: HECHO. Accesos directos: HECHO, creados en
+   accesos_directos/ dentro del proyecto para arrastrarlos al Escritorio.) ETAPA COMPLETA.
 
 5\. Paso a datos reales + respaldo periódico.
+   Respaldo: botón "Takeout (.zip)" en la lista (elegir reacciones o todas, opcional la
+   base de reactivos): HECHO. Paso a datos reales: HECHO (se quitó la opción de
+   Reacciones_prueba; todo usa Reacciones/). ETAPA COMPLETA.
 
 
 
@@ -93,10 +97,33 @@ Proyecto\_visualizador/   ← el código, FUERA de Reacciones/
   .png) en las subcarpetas de espectros (RMN/, CGMS/, otros/...) de reacciones que ya
   existen. Nunca sobrescribe, nunca borra y nunca toca ficha.yaml.
 
-\- Durante el desarrollo, usar Reacciones\_prueba/.
+\- Los datos reales están en Reacciones/. Para probar cambios usar las pruebas
+  automáticas (pruebas/, con datos inventados), nunca las reacciones reales.
 
 \- Proponer primero en modo Plan; hacer cambios chicos; explicar qué cambió y cómo
   verificarlo.
 
 \- Guardar una foto con Git al cerrar cada etapa.
+
+
+
+\## Proyecciones a futuro (ideas aprobadas, todavía no hechas)
+
+\- Portabilidad (para que otra persona lo instale en su PC). Hoy es de uso personal.
+  - requirements.txt con las versiones exactas que funcionan (rdkit, PyYAML, epam.indigo).
+  - instalar.bat: crea un entorno .venv dentro del proyecto e instala ahí (nada global).
+  - Los .bat usan .venv o el Python de la PC (sin la ruta personal de AppData).
+  - config_local.py (ignorado por git) para las iniciales de cada usuario.
+  - README para usuarios nuevos y prueba de "PC nueva" clonando el repositorio.
+  - Nota: los .bat del historial de git ya contienen la ruta personal; no se reescribe.
+
+
+\- Formulario web "Nueva reacción" (reemplazo de nueva.bat en la página), por partes:
+  (a) reglas compartidas con nueva_reaccion.py + guardado en el servidor;
+  (b) formulario en ventana nueva; (c) búsqueda de reactivos, abreviaturas y PubChem con
+  botón explícito + "agregar como sinónimo"; (d) vista previa de la estructura (opcional).
+  Mismas validaciones que la terminal; probar que ambas generan la misma ficha.
+
+\- Masas reales de cada reactivo (mg/g) como paso extra de nueva_reaccion.py, con cálculo
+  de mmol a partir del SMILES.
 

@@ -79,10 +79,10 @@ class Reactivos(ConRespuestas):
 
 class FlujoCompleto(ConRespuestas):
     def test_de_punta_a_punta_con_varios_volver(self):
-        base = os.path.join(_raiz.RAIZ, nr.config.CARPETA_PRUEBAS)
+        d_inicial = nr.preparar_datos(_raiz.RAIZ)       # siempre Reacciones/, sin preguntar
+        base = d_inicial["base"]
         respuestas = [
             "",                              # plantilla -> 2
-            "",                              # carpeta de pruebas
             "XC", "<", "XCI",                # < en código vuelve al cuaderno
             "",                              # código sugerido
             "Prueba volver",                 # descripción
@@ -95,7 +95,8 @@ class FlujoCompleto(ConRespuestas):
             "<", "ok2",                      # < en ¿Guardar? vuelve al comentario
             "s",
         ]
-        d = self.correr(nr.PASOS, respuestas)
+        d = self.correr(nr.PASOS, respuestas, d_inicial)
+        self.assertEqual(os.path.basename(d["base"]), "Reacciones")
         esperado = nr.config.formato_codigo(
             "XCI", nr.siguiente_numero(nr.codigos_existentes(base), "XCI"))
         self.assertEqual(d["codigo"], esperado)

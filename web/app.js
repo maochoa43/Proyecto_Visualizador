@@ -36,15 +36,31 @@ function direccionDetalle(r) {
   return "/reaccion?c=" + encodeURIComponent(r.carpeta);
 }
 
+// --- Selección para el Takeout (se conserva al filtrar o actualizar) ---
+const seleccionadas = new Set();
+
 function fila(r) {
   const tr = crear("tr", "fila-reaccion");
   const href = direccionDetalle(r);
   // Clic en cualquier parte de la fila abre el detalle; Ctrl/Cmd+clic, en otra pestaña.
   tr.addEventListener("click", evento => {
-    if (evento.target.closest("a")) return;     // el enlace del código ya se encarga
+    if (evento.target.closest("a, input, td.casilla")) return;   // enlace o casilla
     if (evento.ctrlKey || evento.metaKey) window.open(href, "_blank");
     else window.location.href = href;
   });
+
+  const tdCasilla = crear("td", "casilla");
+  const casilla = crear("input");
+  casilla.type = "checkbox";
+  casilla.checked = seleccionadas.has(r.carpeta);
+  casilla.title = "Incluir en el takeout";
+  casilla.addEventListener("change", () => {
+    if (casilla.checked) seleccionadas.add(r.carpeta);
+    else seleccionadas.delete(r.carpeta);
+    actualizarResumenTakeout();
+  });
+  tdCasilla.appendChild(casilla);
+  tr.appendChild(tdCasilla);
 
   const tdImg = crear("td", "esquema");
   if (r.imagen) {
@@ -116,6 +132,57 @@ function mostrar() {
   document.getElementById("vacio").hidden = visibles.length > 0;
   document.getElementById("contador").textContent =
     visibles.length + " de " + reacciones.length + " reacciones";
+  visiblesActuales = visibles;
+  actualizarResumenTakeout();
+}
+
+let visiblesActuales = [];
+
+function tamanoLegible(bytes) {
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
+  return (bytes / (1024 * 1024)).toFixed(1).replace(".", ",") + " MB";
+}
+
+function actualizarResumenTakeout() {
+  // Olvidar reacciones que ya no existen (por ejemplo, tras actualizar la lista).
+  const existentes = new Set(reacciones.map(r => r.carpeta));
+  for (const c of Array.from(seleccionadas)) if (!existentes.has(c)) seleccionadas.delete(c);
+
+  const elegidas = reacciones.filter(r => seleccionadas.has(r.carpeta));
+  const bytes = elegidas.reduce((total, r) => total + (r.tamano || 0), 0);
+  document.getElementById("resumen-takeout").textContent = elegidas.length
+    ? elegidas.length + " seleccionada" + (elegidas.length === 1 ? "" : "s") + " · ~" + tamanoLegible(bytes)
+    : "Marcá las reacciones que querés respaldar.";
+  document.getElementById("takeout").disabled = elegidas.length === 0;
+
+  const todas = document.getElementById("seleccionar-todas");
+  const marcadasVisibles = visiblesActuales.filter(r => seleccionadas.has(r.carpeta)).length;
+  todas.checked = visiblesActuales.length > 0 && marcadasVisibles === visiblesActuales.length;
+  todas.indeterminate = marcadasVisibles > 0 && marcadasVisibles < visiblesActuales.length;
+}
+
+// Descarga nativa del navegador: se envía un formulario normal (no se carga el zip en la página).
+function hacerTakeout() {
+  if (!seleccionadas.size) return;
+  const formulario = crear("form");
+  formulario.method = "POST";
+  formulario.action = "/api/takeout";
+  formulario.hidden = true;
+  const campo = (nombre, valor) => {
+    const input = crear("input");
+    input.type = "hidden";
+    input.name = nombre;
+    input.value = valor;
+    formulario.appendChild(input);
+  };
+  campo("token", TOKEN);
+  seleccionadas.forEach(c => campo("c", c));
+  if (document.getElementById("incluir-base").checked) campo("base", "1");
+  document.body.appendChild(formulario);
+  formulario.submit();
+  formulario.remove();
+  document.getElementById("resumen-takeout").textContent =
+    "Armando el .zip… el navegador lo va a descargar en unos segundos.";
 }
 
 async function cargar() {
@@ -153,6 +220,14 @@ document.getElementById("buscar").addEventListener("input", mostrar);
 document.getElementById("estado").addEventListener("change", mostrar);
 document.getElementById("orden").addEventListener("change", mostrar);
 document.getElementById("nueva").addEventListener("click", nuevaReaccion);
+document.getElementById("takeout").addEventListener("click", hacerTakeout);
+document.getElementById("seleccionar-todas").addEventListener("change", evento => {
+  visiblesActuales.forEach(r => {
+    if (evento.target.checked) seleccionadas.add(r.carpeta);
+    else seleccionadas.delete(r.carpeta);
+  });
+  mostrar();
+});
 document.getElementById("actualizar").addEventListener("click", cargar);
 // Al volver a esta pestaña (por ejemplo, después de cargar una reacción), se actualiza la lista.
 document.addEventListener("visibilitychange", () => { if (!document.hidden) cargar(); });

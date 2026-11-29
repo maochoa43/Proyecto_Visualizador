@@ -94,6 +94,22 @@ td.fecha, td.rendimiento { white-space: nowrap; }
 .acciones button.principal { background: var(--acento); color: #fff; font-weight: 600; }
 .acciones button.principal:hover { background: #2c5282; }
 
+/* --- Lista: Takeout (respaldo en .zip) --- */
+.barra-takeout { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 0.9rem; }
+.barra-takeout button {
+  padding: 6px 12px;
+  border: 1px solid #2f855a;
+  border-radius: 6px;
+  background: #fff;
+  color: #2f855a;
+  font-weight: 600;
+  cursor: pointer;
+}
+.barra-takeout button:hover:not(:disabled) { background: #f0fff4; }
+.barra-takeout button:disabled { border-color: var(--borde); color: var(--suave); cursor: not-allowed; }
+th.casilla, td.casilla { width: 36px; text-align: center; cursor: default; }
+td.casilla input, th.casilla input { width: 18px; height: 18px; cursor: pointer; }
+
 /* --- Lista: columna "Espectros" --- */
 td.espectros { white-space: nowrap; }
 .pendiente {

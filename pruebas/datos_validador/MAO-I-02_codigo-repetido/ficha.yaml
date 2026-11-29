@@ -1,0 +1,12 @@
+codigo: "MAO-I-02"
+nombre: "codigo repetido"
+fecha: "2026-11-01"
+carpeta: "MAO-I-02_codigo-repetido"
+producto_esperado:
+  nombre: "Indol"
+  sinonimos: []
+  smiles: "C1=CC=C2C(=C1)C=CN2"
+reactivos: []
+atmosfera: "N2"
+estado: "completada"
+rendimiento: ""

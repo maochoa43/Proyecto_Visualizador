@@ -2,45 +2,27 @@
 
 ## Objetivo
 Registrar y consultar reacciones de síntesis orgánica en una sola PC con Windows.
-Los datos son archivos: una ficha YAML por reacción. No hay base de datos.
+Los datos son archivos: una carpeta por reacción en `Reacciones/` con su `ficha.yaml`.
+No hay base de datos. Uso personal.
 
-## Cómo se usa
-1. Abrir una terminal en la carpeta del proyecto.
-2. Escribir `nueva.bat`.
-3. Elegir plantilla de dibujo: 1 o 2 (Enter = 2).
-4. Responder las preguntas: carpeta de pruebas, cuaderno en números romanos,
-   código, descripción, nombre de la reacción, fecha, producto, reactivos,
-   solvente, atmósfera, temperatura, tiempo, rendimiento, estado y comentario.
-5. Al confirmar se crea la carpeta de la reacción con `ficha.yaml`, `esquema.png`,
-   `esquema_skill.cdxml` y `esquema.html`.
+## Estado
+Todas las etapas de AGENTS.md están hechas (0 a 5). Ideas pendientes en AGENTS.md,
+sección "Proyecciones a futuro" (portabilidad, formulario web, masas reales).
 
-## Archivos principales
-- `nueva.bat`: atajo que elige la plantilla y llama al generador con Python 3.10.
-- `nueva_reaccion.py`: calcula el código libre, guarda la ficha y llama al dibujador.
-- `database.csv`: `nombre,smiles,sinonimos`. Crece sola con PubChem al cargar reactivos nuevos.
-- `database_reactivos.py`: búsqueda y alta en el CSV.
-- `dibujar_reaccion.py`: dibuja la reacción y escribe el HTML.
-- `build_reaction_scheme.py`: plantillas 1 y 2 en CDXML con RDKit e Indigo.
-- `check_scheme.py`: valida el CDXML generado.
-- `AGENTS.md`: etapas previstas del proyecto.
+## Piezas
+- Carga: `nueva.bat` → `nueva_reaccion.py` (preguntas por pasos, `<` para volver,
+  validación de fecha y rendimiento, reactivos nuevos a `database.csv` recién al guardar).
+  Siempre guarda en `Reacciones/`.
+- Dibujo: `dibujar_reaccion.py` + `build_reaction_scheme.py` (RDKit e Indigo) con el
+  catálogo `plantillas.py` (1: reactivos como texto, condiciones repartidas; 2: 2.º
+  reactivo dibujado sobre la flecha). Abreviaturas en `abreviaturas.csv`.
+- Cálculos: `calculos.py` (limitante = menor mmol/eq; empate → menos equivalentes).
+- Validador: `validar_fichas.py` (fichas, nombres, CSV, moléculas repetidas).
+- Servidor: `servidor.py` en 127.0.0.1:8000 con `web/` (lista, detalle, subida,
+  abrir carpeta/programas, Takeout). Acciones protegidas con clave de sesión.
+- Configuración: `config.py`. Reglas compartidas: `reglas.py`. Subidas: `subidas.py`.
 
-## Plantillas de dibujo
-- Plantilla 1: reactivo como texto sobre la flecha; solvente y atmósfera arriba;
-  temperatura y tiempo abajo.
-- Plantilla 2: reactivo dibujado sobre la flecha; los cuatro parámetros abajo,
-  separados por comas.
-
-## HTML de la reacción
-Los comentarios usan `font-size: 2em`. Muestra cada reactivo con equivalentes y mmol,
-el reactivo limitante (menor relación `mmol/equivalentes`) y los mmol de producto:
-escala del limitante × rendimiento, con estequiometría 1:1. El estado aparece
-como texto aparte.
-
-## Entorno y respaldo
-Python 3.10 en `C:\Users\ochoa\AppData\Local\Programs\Python\Python310`, con `rdkit`,
-`pyyaml` y `epam.indigo`. Repositorio privado:
-https://github.com/maochoa43/Proyecto_Visualizador
-
-## Etapas pendientes del AGENTS.md
-Validador de fichas y nombres, servidor local con buscador, vista de detalle con
-espectros RMN y CG-MS, botones de apertura y respaldo de datos reales.
+## Entorno
+Python 3.10 con `rdkit`, `pyyaml` y `epam.indigo` (instalación global en esta PC; ver
+"Proyecciones a futuro" para pasarlo a un entorno `.venv` del proyecto).
+Repositorio privado: https://github.com/maochoa43/Proyecto_Visualizador

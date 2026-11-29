@@ -75,7 +75,7 @@ class RevisionesDeContenido(unittest.TestCase):
         self.assertIn("falta el nombre", errores)
 
 
-@unittest.skipUnless(os.path.isdir(_raiz.CARPETA_FICHAS_ROTAS), "no existe pruebas_validador/")
+@unittest.skipUnless(os.path.isdir(_raiz.CARPETA_FICHAS_ROTAS), "no existe pruebas/datos_validador/")
 class FichasRotasDeEjemplo(unittest.TestCase):
     def setUp(self):
         base = _raiz.CARPETA_FICHAS_ROTAS
