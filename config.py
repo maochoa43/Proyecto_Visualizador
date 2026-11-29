@@ -73,6 +73,13 @@ FIRMAS = {
 }
 TAMANO_MAXIMO_MB = 200
 
+# Archivos que se pueden abrir con su programa desde la página (texto del botón).
+# Windows usa el programa asociado a la extensión (como un doble clic).
+ABRIR_CON = {
+    ".mnova": "MestReNova",
+    ".qgd": "GCMSsolution",
+}
+
 # Valores permitidos en la ficha.
 ATMOSFERAS = ("aire", "N2", "Ar", "CO2", "O2")
 ATMOSFERA_POR_DEFECTO = "aire"

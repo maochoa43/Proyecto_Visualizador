@@ -132,7 +132,29 @@ async function cargar() {
   }
 }
 
+// --- "Añadir entrada": abre nueva.bat en una ventana nueva (lo hace el servidor) ---
+const TOKEN = (document.querySelector('meta[name="token"]') || {}).content || "";
+
+async function nuevaReaccion() {
+  const estado = document.getElementById("estado-nueva");
+  estado.textContent = "Abriendo…";
+  try {
+    const resp = await fetch("/api/nueva-reaccion", { method: "POST", headers: { "X-Token": TOKEN } });
+    const r = await resp.json();
+    estado.textContent = r.ok
+      ? "Se abrió una ventana para cargar la reacción. Al terminar, volvé acá: la lista se actualiza sola."
+      : "✗ " + r.motivo;
+  } catch (e) {
+    estado.textContent = "✗ No se pudo contactar al servidor.";
+  }
+}
+
 document.getElementById("buscar").addEventListener("input", mostrar);
 document.getElementById("estado").addEventListener("change", mostrar);
 document.getElementById("orden").addEventListener("change", mostrar);
+document.getElementById("nueva").addEventListener("click", nuevaReaccion);
+document.getElementById("actualizar").addEventListener("click", cargar);
+// Al volver a esta pestaña (por ejemplo, después de cargar una reacción), se actualiza la lista.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) cargar(); });
+window.addEventListener("focus", cargar);
 cargar();

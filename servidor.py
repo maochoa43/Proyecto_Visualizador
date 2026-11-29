@@ -9,8 +9,9 @@ detalle de cada reacción (/reaccion?c=<carpeta>) con esquema, tablas y espectro
 - Solo escucha en 127.0.0.1:8000: nadie de la red ni de internet puede entrar.
 - Lo único que escribe es AGREGAR archivos de espectros subidos desde la página
   (ver subidas.py): nunca reemplaza, mueve ni borra nada, ni toca ficha.yaml.
-- Puede abrir en el Explorador de Windows la carpeta de una reacción (solo
-  carpetas, nunca archivos).
+- Puede abrir en el Explorador de Windows la carpeta de una reacción, abrir un
+  .mnova/.qgd con su programa (MestReNova/GCMSsolution) y abrir nueva.bat para
+  cargar una reacción. Nada más: no ejecuta ningún otro archivo.
 - Subir y abrir exigen una clave secreta que se genera al arrancar y solo
   conoce la página servida por este mismo servidor.
 - No carga nada de internet ni envía datos a ningún lado.
@@ -31,6 +32,7 @@ import io
 import json
 import os
 import secrets
+import subprocess
 import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -222,6 +224,7 @@ def detalle_reaccion(base, carpeta):
         "carpeta": carpeta,
         "ruta": ruta,
         "extensiones_subida": sorted(config.EXTENSIONES_SUBIDA),
+        "abrir_con": dict(config.ABRIR_CON),
         "ficha": a_json(datos),
         "calculo": calculos.estequiometria(datos),
         "imagen": resumen["imagen"] if resumen else "",
@@ -393,6 +396,10 @@ class Manejador(BaseHTTPRequestHandler):
             self.subir_archivo(carpeta, seccion, columna)
         elif partes == ["api", "abrir-carpeta"]:
             self.abrir_carpeta(carpeta, seccion)
+        elif partes == ["api", "abrir-archivo"]:
+            self.abrir_archivo(carpeta, seccion, (consulta.get("r") or [""])[0])
+        elif partes == ["api", "nueva-reaccion"]:
+            self.nueva_reaccion()
         else:
             self.enviar_json({"ok": False, "motivo": "Acción desconocida."}, 404)
 
@@ -466,10 +473,61 @@ class Manejador(BaseHTTPRequestHandler):
             return
         self.enviar_json({"ok": True})
 
+    def abrir_archivo(self, carpeta, seccion, ruta_relativa):
+        """Abre un .mnova / .qgd de la reacción con su programa (MestReNova, GCMSsolution).
+        Solo extensiones de config.ABRIR_CON y solo si el contenido tiene la firma real."""
+        ruta_reaccion = carpeta_reaccion(self.server.base, carpeta)
+        if ruta_reaccion is None:
+            self.enviar_json({"ok": False, "motivo": "No existe la reacción '%s'." % carpeta}, 404)
+            return
+        partes = ruta_relativa.split("/")
+        if (seccion not in config.SUBCARPETAS
+                or any(p in ("", ".", "..") or "\\" in p or ":" in p for p in partes)):
+            self.enviar_json({"ok": False, "motivo": "Archivo no permitido."}, 400)
+            return
+        ext = os.path.splitext(partes[-1])[1].lower()
+        if ext not in config.ABRIR_CON:
+            self.enviar_json({"ok": False, "motivo": "Solo se pueden abrir archivos %s."
+                              % ", ".join(sorted(config.ABRIR_CON))}, 400)
+            return
+        ruta_sub = os.path.join(ruta_reaccion, seccion)
+        ruta = os.path.join(ruta_sub, *partes)
+        if not dentro_de(ruta, ruta_sub) or not os.path.isfile(ruta):
+            self.enviar_json({"ok": False, "motivo": "No se encontró el archivo."}, 404)
+            return
+        with io.open(ruta, "rb") as fh:
+            inicio = fh.read(64)
+        if not inicio.startswith(config.FIRMAS.get(ext, (b"",))):
+            self.enviar_json({"ok": False, "motivo": "El archivo no parece un %s real; no se abre." % ext}, 400)
+            return
+        try:
+            abrir_con_programa(ruta)
+        except OSError:
+            programa = config.ABRIR_CON[ext]
+            self.enviar_json({"ok": False, "motivo": (
+                "Windows no pudo abrirlo. Si no tiene programa asignado para %s: clic derecho en "
+                "un archivo %s → Abrir con → %s → marcar 'usar siempre'." % (ext, ext, programa))}, 500)
+            return
+        sys.stderr.write("  Abierto con %s: %s/%s/%s\n" % (config.ABRIR_CON[ext], carpeta, seccion, ruta_relativa))
+        self.enviar_json({"ok": True})
+
+    def nueva_reaccion(self):
+        """Abre nueva.bat (siempre el mismo, sin parámetros) en una ventana nueva."""
+        try:
+            lanzar_nueva_reaccion()
+        except OSError as exc:
+            self.enviar_json({"ok": False, "motivo": "No se pudo abrir nueva.bat: %s" % exc}, 500)
+            return
+        sys.stderr.write("  Abierto nueva.bat para cargar una reacción.\n")
+        self.enviar_json({"ok": True})
+
     def no_permitido(self):
         self.error_texto(405, "Operación no permitida.")
 
     do_PUT = do_DELETE = do_PATCH = no_permitido
+
+
+RUTA_NUEVA_BAT = os.path.join(RAIZ, "nueva.bat")
 
 
 def abrir_en_explorador(ruta):
@@ -477,6 +535,19 @@ def abrir_en_explorador(ruta):
     if not os.path.isdir(ruta):
         raise OSError("no es una carpeta")
     os.startfile(ruta)   # en Windows, una carpeta se abre en el Explorador
+
+
+def abrir_con_programa(ruta):
+    """Abre un archivo .mnova/.qgd con el programa que Windows tiene asociado."""
+    if not os.path.isfile(ruta) or os.path.splitext(ruta)[1].lower() not in config.ABRIR_CON:
+        raise OSError("archivo no permitido")
+    os.startfile(ruta)
+
+
+def lanzar_nueva_reaccion():
+    """Abre nueva.bat del proyecto en una ventana de terminal nueva."""
+    subprocess.Popen(["cmd.exe", "/c", RUTA_NUEVA_BAT], cwd=RAIZ,
+                     creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
 
 
 def main():

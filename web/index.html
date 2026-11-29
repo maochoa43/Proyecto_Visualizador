@@ -3,12 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="token" content="{{TOKEN}}">
   <title>Reacciones</title>
   <link rel="stylesheet" href="/web/estilo.css">
 </head>
 <body>
   <header>
-    <h1>Reacciones <span id="carpeta" class="carpeta"></span></h1>
+    <div class="titulo-lista">
+      <h1>Reacciones <span id="carpeta" class="carpeta"></span></h1>
+      <div class="acciones">
+        <button type="button" id="nueva" class="principal">+ Añadir entrada</button>
+        <button type="button" id="actualizar">Actualizar</button>
+        <span id="estado-nueva" class="estado-accion"></span>
+      </div>
+    </div>
     <div class="controles">
       <input id="buscar" type="search" autofocus
              placeholder="Buscar por código, reacción, producto o sinónimo…">

@@ -75,7 +75,9 @@ Proyecto\_visualizador/   ← el código, FUERA de Reacciones/
 
 4\. Botones "Abrir en MestReNova", "Abrir en GCMSsolution" y "Abrir carpeta",
 
-&#x20;  más accesos directos en el escritorio. ("Abrir carpeta": HECHO, desde la página de detalle.)
+&#x20;  más accesos directos en el escritorio. ("Abrir carpeta", "Abrir en MestReNova" y
+   "Abrir en GCMSsolution": HECHO, desde la página de detalle. Botón "Añadir entrada" en
+   la lista, que abre nueva.bat: HECHO. Pendiente: accesos directos en el escritorio.)
 
 5\. Paso a datos reales + respaldo periódico.
 

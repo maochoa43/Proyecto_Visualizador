@@ -143,6 +143,18 @@ async function abrirCarpeta(seccion, etiquetaEstado) {
   }
 }
 
+async function abrirArchivo(seccion, ruta, etiquetaEstado) {
+  const url = "/api/abrir-archivo?c=" + encodeURIComponent(datosActuales.carpeta) +
+              "&s=" + encodeURIComponent(seccion) + "&r=" + encodeURIComponent(ruta);
+  etiquetaEstado.textContent = "Abriendo…";
+  try {
+    const r = await accion(url);
+    etiquetaEstado.textContent = r.ok ? "Abierto (puede tardar unos segundos)." : "✗ " + r.motivo;
+  } catch (e) {
+    etiquetaEstado.textContent = "✗ No se pudo contactar al servidor.";
+  }
+}
+
 async function subirArchivos(seccion, columna, archivos, lista) {
   lista.replaceChildren();
   for (const archivo of archivos) {
@@ -283,7 +295,22 @@ function mostrarSecciones(d) {
     if (s.otros.length) {
       seccion.appendChild(crear("h3", "", "Otros archivos (no se muestran en el navegador)"));
       const otros = crear("ul", "otros-archivos");
-      s.otros.forEach(nombre => otros.appendChild(crear("li", "", nombre)));
+      s.otros.forEach(nombre => {
+        const item = crear("li");
+        item.appendChild(crear("span", "", nombre));
+        // .mnova -> "Abrir en MestReNova", .qgd -> "Abrir en GCMSsolution"
+        const punto = nombre.lastIndexOf(".");
+        const ext = punto >= 0 ? nombre.slice(punto).toLowerCase() : "";
+        const programa = (d.abrir_con || {})[ext];
+        if (programa && !nombre.endsWith("/")) {
+          const boton = crear("button", "boton-abrir", "Abrir en " + programa);
+          boton.type = "button";
+          const estado = crear("span", "estado-accion");
+          boton.addEventListener("click", () => abrirArchivo(s.subcarpeta, nombre, estado));
+          item.append(" ", boton, " ", estado);
+        }
+        otros.appendChild(item);
+      });
       seccion.appendChild(otros);
     }
     contenedor.appendChild(seccion);
