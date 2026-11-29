@@ -68,13 +68,14 @@ Proyecto\_visualizador/   ← el código, FUERA de Reacciones/
 
 1\. Validador: revisa las fichas y los nombres de archivo, y avisa en castellano.
 
-2\. Servidor + lista con buscador (por nombre, producto y sinónimos).
+2\. Servidor + lista con buscador (por nombre, producto y sinónimos). HECHO.
+   2b. Subir archivos (.mnova, .qgd, .pdf, .png) desde la página de detalle. HECHO.
 
-3\. Vista de detalle: ficha completa + PDF/PNG de RMN y CG-MS.
+3\. Vista de detalle: ficha completa + PDF/PNG de RMN y CG-MS. HECHO.
 
 4\. Botones "Abrir en MestReNova", "Abrir en GCMSsolution" y "Abrir carpeta",
 
-&#x20;  más accesos directos en el escritorio.
+&#x20;  más accesos directos en el escritorio. ("Abrir carpeta": HECHO, desde la página de detalle.)
 
 5\. Paso a datos reales + respaldo periódico.
 
@@ -85,6 +86,10 @@ Proyecto\_visualizador/   ← el código, FUERA de Reacciones/
 \- NUNCA modificar ni borrar nada dentro de Reacciones/. Solo nueva\_reaccion.py crea
 
 &#x20; carpetas nuevas.
+
+&#x20; Excepción (aprobada): el servidor puede AGREGAR archivos nuevos (.mnova, .qgd, .pdf,
+  .png) en las subcarpetas de espectros (RMN/, CGMS/, otros/...) de reacciones que ya
+  existen. Nunca sobrescribe, nunca borra y nunca toca ficha.yaml.
 
 \- Durante el desarrollo, usar Reacciones\_prueba/.
 

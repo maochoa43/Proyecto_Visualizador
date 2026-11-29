@@ -68,15 +68,23 @@ class DatosDeLaReaccion(unittest.TestCase):
         self.assertEqual(d["calculo"]["limitante"], "2-bromoanilina")
         self.assertEqual(d["imagen"], "esquema_skill.png")
         secciones = {s["subcarpeta"]: s for s in d["secciones"]}
-        self.assertEqual([s["subcarpeta"] for s in d["secciones"]],
-                         [sub for sub, _ in servidor.config.SECCIONES_ARCHIVOS])
+        self.assertEqual([s["subcarpeta"] for s in d["secciones"]], list(servidor.config.SUBCARPETAS))
         rmn = secciones["RMN"]
         self.assertIn({"ruta": "1H.png", "tipo": "imagen"}, rmn["archivos"])
         self.assertIn({"ruta": "1H.pdf", "tipo": "pdf"}, rmn["archivos"])
         self.assertIn("muestra.mnova", rmn["otros"])
         self.assertIn("10/", rmn["otros"])                    # carpeta cruda tipo Bruker
-        self.assertEqual(secciones["CGMS"]["archivos"], [{"ruta": "cromatograma.pdf", "tipo": "pdf"}])
-        self.assertIn("muestra.qgd", secciones["CGMS"]["otros"])
+        self.assertTrue(rmn["procesado"])
+        cgms = secciones["CGMS"]
+        columnas = {c["columna"]: c for c in cgms["columnas"]}
+        self.assertEqual(columnas["cromatograma"]["archivos"],
+                         [{"ruta": "cromatograma/cromatograma.pdf", "tipo": "pdf"}])
+        self.assertEqual(columnas["espectro_masas"]["archivos"],
+                         [{"ruta": "espectro_masas/EM_producto.png", "tipo": "imagen"}])
+        self.assertEqual(cgms["archivos"], [])                # nada sin clasificar
+        self.assertEqual(cgms["otros"], ["muestra.qgd"])      # las carpetas de columna no se listan
+        self.assertTrue(cgms["procesado"])
+        self.assertEqual(servidor.pendientes(d["secciones"]), [])
         json.dumps(d)                                         # se puede mandar como JSON
 
     def test_reaccion_inexistente_o_nombre_invalido(self):
@@ -121,7 +129,7 @@ class Servidor(unittest.TestCase):
         estado, tipo, cuerpo = self.pedir("/archivo/%s/RMN/1H.png" % EJEMPLO)
         self.assertEqual((estado, tipo), (200, "image/png"))
         self.assertTrue(cuerpo.startswith(b"\x89PNG"))
-        estado, tipo, cuerpo = self.pedir("/archivo/%s/CGMS/cromatograma.pdf" % EJEMPLO)
+        estado, tipo, cuerpo = self.pedir("/archivo/%s/CGMS/cromatograma/cromatograma.pdf" % EJEMPLO)
         self.assertEqual((estado, tipo), (200, "application/pdf"))
         self.assertTrue(cuerpo.startswith(b"%PDF-"))
 

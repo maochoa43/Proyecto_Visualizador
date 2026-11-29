@@ -87,6 +87,17 @@ function fila(r) {
   tr.appendChild(tdEstado);
 
   tr.appendChild(crear("td", "rendimiento", r.rendimiento));
+
+  // Espectros sin exportar (PNG/PDF): "RMN: no procesado", etc.
+  const tdEsp = crear("td", "espectros");
+  const pendientes = r.pendientes || [];
+  if (pendientes.length) {
+    pendientes.forEach(p => tdEsp.appendChild(crear("span", "pendiente", p + ": no procesado")));
+  } else {
+    tdEsp.appendChild(crear("span", "completo", "✓"));
+    tdEsp.title = "Todos los espectros tienen PNG o PDF.";
+  }
+  tr.appendChild(tdEsp);
   return tr;
 }
 

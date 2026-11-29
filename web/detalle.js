@@ -117,19 +117,183 @@ function mostrarTablas(d) {
   ].forEach(([etiqueta, valor]) => condiciones.appendChild(filaTabla(etiqueta, valor)));
 }
 
+// --- acciones: abrir carpeta y subir archivos (piden la clave de sesión) ---
+
+const TOKEN = (document.querySelector('meta[name="token"]') || {}).content || "";
+let datosActuales = null;
+
+async function accion(url, cuerpo, extraHeaders) {
+  const opciones = { method: "POST", headers: Object.assign({ "X-Token": TOKEN }, extraHeaders || {}) };
+  if (cuerpo !== undefined) opciones.body = cuerpo;
+  const resp = await fetch(url, opciones);
+  let datos;
+  try { datos = await resp.json(); } catch (e) { datos = { ok: false, motivo: "Respuesta inesperada del servidor." }; }
+  return datos;
+}
+
+async function abrirCarpeta(seccion, etiquetaEstado) {
+  let url = "/api/abrir-carpeta?c=" + encodeURIComponent(datosActuales.carpeta);
+  if (seccion) url += "&s=" + encodeURIComponent(seccion);
+  etiquetaEstado.textContent = "Abriendo…";
+  try {
+    const r = await accion(url);
+    etiquetaEstado.textContent = r.ok ? "Abierta en el Explorador." : "✗ " + r.motivo;
+  } catch (e) {
+    etiquetaEstado.textContent = "✗ No se pudo contactar al servidor.";
+  }
+}
+
+async function subirArchivos(seccion, columna, archivos, lista) {
+  lista.replaceChildren();
+  for (const archivo of archivos) {
+    const item = crear("li", "", archivo.name + ": subiendo…");
+    lista.appendChild(item);
+    let url = "/api/subir?c=" + encodeURIComponent(datosActuales.carpeta) +
+              "&s=" + encodeURIComponent(seccion);
+    if (columna) url += "&col=" + encodeURIComponent(columna);
+    try {
+      const r = await accion(url, archivo, {
+        "Content-Type": "application/octet-stream",
+        "X-Nombre": encodeURIComponent(archivo.name),
+      });
+      if (r.ok) {
+        item.className = "ok";
+        item.textContent = "✓ " + archivo.name + " → guardado como " + r.guardado_como +
+                           (r.aviso ? " (" + r.aviso + ")" : "");
+      } else {
+        item.className = "rechazo";
+        item.textContent = "✗ " + archivo.name + ": " + r.motivo;
+      }
+    } catch (e) {
+      item.className = "rechazo";
+      item.textContent = "✗ " + archivo.name + ": no se pudo contactar al servidor.";
+    }
+  }
+  await recargarSecciones();
+  // Mantener visible el resultado de la subida tras recargar.
+  const clave = seccion + "/" + (columna || "");
+  const destino = Array.from(document.querySelectorAll(".resultado-subida"))
+    .find(el => el.dataset.destino === clave);
+  if (destino) destino.replaceWith(lista);
+}
+
+async function recargarSecciones() {
+  const resp = await fetch("/api/reaccion?c=" + encodeURIComponent(datosActuales.carpeta));
+  if (!resp.ok) return;
+  datosActuales = await resp.json();
+  document.getElementById("secciones").replaceChildren();
+  mostrarSecciones(datosActuales);
+}
+
+function mostrarCarpeta(d) {
+  document.getElementById("ruta").textContent = d.ruta;
+  const estado = document.getElementById("estado-carpeta");
+  document.getElementById("abrir-carpeta").addEventListener("click", () => abrirCarpeta("", estado));
+  document.getElementById("copiar-ruta").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(d.ruta);
+      estado.textContent = "Ruta copiada.";
+    } catch (e) {
+      estado.textContent = "No se pudo copiar; seleccioná la ruta y copiala a mano.";
+    }
+  });
+}
+
+// Botón "Subir archivos" (+ selector oculto) y la lista donde se ve el resultado.
+function controlesDeSubida(d, seccion, columna, texto) {
+  const lista = crear("ul", "resultado-subida");
+  lista.dataset.destino = seccion + "/" + (columna || "");
+  const selector = crear("input");
+  selector.type = "file";
+  selector.multiple = true;
+  selector.accept = d.extensiones_subida.join(",");
+  selector.hidden = true;
+  selector.addEventListener("change", () => {
+    if (selector.files.length) subirArchivos(seccion, columna, Array.from(selector.files), lista);
+  });
+  const boton = crear("button", "", texto || "Subir archivos");
+  boton.type = "button";
+  boton.title = "Permitidos: " + d.extensiones_subida.join(", ");
+  boton.addEventListener("click", () => selector.click());
+  return { boton, selector, lista };
+}
+
+// Recuadro "No procesado": falta el PNG/PDF exportado.
+function avisoNoProcesado(crudos) {
+  const caja = crear("div", "no-procesado");
+  caja.appendChild(crear("strong", "", "No procesado"));
+  caja.appendChild(crear("span", "", crudos.length
+    ? " — hay datos (" + crudos.join(", ") + ") pero falta exportar el PNG/PDF. Exportalo y subilo."
+    : " — todavía no hay PNG ni PDF. Exportalo desde el programa y subilo."));
+  return caja;
+}
+
 function mostrarSecciones(d) {
   const contenedor = document.getElementById("secciones");
   d.secciones.forEach(s => {
     const seccion = crear("section", "tarjeta");
+    seccion.dataset.seccion = s.subcarpeta;
     seccion.appendChild(crear("h2", "", s.titulo));
 
-    if (!s.archivos.length && !s.otros.length) {
-      seccion.appendChild(crear("p", "vacio", "Sin archivos todavía."));
+    // Barra de la sección: subir (si no tiene columnas) y abrir su carpeta.
+    const barra = crear("div", "acciones");
+    const estado = crear("span", "estado-accion");
+    let lista = null;
+    if (!s.columnas.length) {
+      const subida = controlesDeSubida(d, s.subcarpeta, "");
+      barra.append(subida.boton, subida.selector);
+      lista = subida.lista;
+    }
+    const abrir = crear("button", "", "Abrir carpeta " + s.titulo);
+    abrir.type = "button";
+    abrir.disabled = !s.existe;
+    if (!s.existe) abrir.title = "La carpeta todavía no existe (se crea al subir el primer archivo).";
+    abrir.addEventListener("click", () => abrirCarpeta(s.subcarpeta, estado));
+    barra.append(abrir, estado);
+    seccion.appendChild(barra);
+
+    if (s.columnas.length) {
+      // Una columna por tipo de imagen (ej. CG-MS: cromatograma | espectro de masas).
+      const grilla = crear("div", "columnas-seccion");
+      s.columnas.forEach(c => {
+        const columna = crear("div", "columna");
+        columna.appendChild(crear("h3", "", c.titulo));
+        const subida = controlesDeSubida(d, s.subcarpeta, c.columna, "Subir " + c.titulo.toLowerCase());
+        const acciones = crear("div", "acciones");
+        acciones.append(subida.boton, subida.selector);
+        columna.append(acciones, subida.lista);
+        if (s.requiere_imagen && !c.procesado) columna.appendChild(avisoNoProcesado(s.otros));
+        if (c.archivos.length) columna.appendChild(galeria(d, s.subcarpeta, c.archivos));
+        grilla.appendChild(columna);
+      });
+      seccion.appendChild(grilla);
+      if (s.archivos.length) {
+        seccion.appendChild(crear("h3", "", "Sin clasificar (subidos fuera de las columnas)"));
+        seccion.appendChild(galeria(d, s.subcarpeta, s.archivos));
+      }
+    } else {
+      seccion.appendChild(lista);
+      if (s.requiere_imagen && !s.procesado) seccion.appendChild(avisoNoProcesado(s.otros));
+      if (s.archivos.length) seccion.appendChild(galeria(d, s.subcarpeta, s.archivos));
+      else if (!s.requiere_imagen && !s.otros.length) {
+        seccion.appendChild(crear("p", "vacio", "Sin archivos todavía."));
+      }
     }
 
-    const galeria = crear("div", "galeria");
-    s.archivos.forEach(a => {
-      const url = direccionArchivo(d.carpeta, s.subcarpeta, a.ruta);
+    if (s.otros.length) {
+      seccion.appendChild(crear("h3", "", "Otros archivos (no se muestran en el navegador)"));
+      const otros = crear("ul", "otros-archivos");
+      s.otros.forEach(nombre => otros.appendChild(crear("li", "", nombre)));
+      seccion.appendChild(otros);
+    }
+    contenedor.appendChild(seccion);
+  });
+}
+
+function galeria(d, subcarpeta, archivos) {
+  const contenedor = crear("div", "galeria");
+  archivos.forEach(a => {
+      const url = direccionArchivo(d.carpeta, subcarpeta, a.ruta);
       const figura = crear("figure", a.tipo === "pdf" ? "archivo-pdf" : "archivo-imagen");
       if (a.tipo === "pdf") {
         const marco = crear("iframe");
@@ -137,35 +301,27 @@ function mostrarSecciones(d) {
         marco.title = a.ruta;
         figura.appendChild(marco);
       } else {
-        const enlace = crear("a");
-        enlace.href = url;
-        enlace.target = "_blank";
+        // Ajustada a la pantalla por defecto; clic = tamaño real / volver a ajustar.
+        const marco = crear("div", "marco-imagen");
         const img = crear("img");
         img.src = url;
         img.alt = a.ruta;
         img.loading = "lazy";
-        enlace.appendChild(img);
-        figura.appendChild(enlace);
+        img.title = "Clic para ampliar / reducir";
+        img.addEventListener("click", () => img.classList.toggle("tamano-real"));
+        marco.appendChild(img);
+        figura.appendChild(marco);
       }
       const pie = crear("figcaption");
-      pie.appendChild(crear("span", "", a.ruta + " "));
+      pie.appendChild(crear("span", "", a.ruta + (a.tipo === "pdf" ? " " : " · clic para ampliar/reducir · ")));
       const abrir = crear("a", "", "abrir aparte");
       abrir.href = url;
       abrir.target = "_blank";
       pie.appendChild(abrir);
       figura.appendChild(pie);
-      galeria.appendChild(figura);
-    });
-    if (s.archivos.length) seccion.appendChild(galeria);
-
-    if (s.otros.length) {
-      seccion.appendChild(crear("h3", "", "Otros archivos (no se muestran en el navegador)"));
-      const lista = crear("ul", "otros-archivos");
-      s.otros.forEach(nombre => lista.appendChild(crear("li", "", nombre)));
-      seccion.appendChild(lista);
-    }
-    contenedor.appendChild(seccion);
+      contenedor.appendChild(figura);
   });
+  return contenedor;
 }
 
 async function cargar() {
@@ -175,9 +331,11 @@ async function cargar() {
     const resp = await fetch("/api/reaccion?c=" + encodeURIComponent(carpeta));
     if (!resp.ok) throw new Error(await resp.text());
     const d = await resp.json();
+    datosActuales = d;
     mostrarEncabezado(d);
     mostrarEsquema(d);
     mostrarTablas(d);
+    mostrarCarpeta(d);
     mostrarSecciones(d);
     document.getElementById("contenido").hidden = false;
   } catch (e) {

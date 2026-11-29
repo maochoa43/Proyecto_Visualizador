@@ -7,7 +7,12 @@ Mini servidor local: lista de reacciones con buscador (/) y página de
 detalle de cada reacción (/reaccion?c=<carpeta>) con esquema, tablas y espectros.
 
 - Solo escucha en 127.0.0.1:8000: nadie de la red ni de internet puede entrar.
-- SOLO LEE: no tiene ninguna función que escriba, mueva o borre archivos.
+- Lo único que escribe es AGREGAR archivos de espectros subidos desde la página
+  (ver subidas.py): nunca reemplaza, mueve ni borra nada, ni toca ficha.yaml.
+- Puede abrir en el Explorador de Windows la carpeta de una reacción (solo
+  carpetas, nunca archivos).
+- Subir y abrir exigen una clave secreta que se genera al arrancar y solo
+  conoce la página servida por este mismo servidor.
 - No carga nada de internet ni envía datos a ningún lado.
 
 Uso (terminal en la carpeta del proyecto):
@@ -21,9 +26,11 @@ Para detenerlo: Ctrl+C en la terminal (o cerrar la ventana).
 from __future__ import print_function, unicode_literals
 
 import datetime
+import hmac
 import io
 import json
 import os
+import secrets
 import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,6 +38,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import calculos
 import config
+import subidas
 import validar_fichas as vf
 
 HOST = config.HOST
@@ -105,6 +113,7 @@ def listar_reacciones(base):
             "imagen": imagen,
             "errores": rep.errores,
             "avisos": rep.avisos,
+            "pendientes": pendientes(secciones_de(ruta)),
         })
     return resultado
 
@@ -159,6 +168,48 @@ def archivos_de_seccion(ruta_sub):
     return mostrables[:config.MAX_ARCHIVOS_POR_SECCION], otros
 
 
+def resumen_seccion(ruta_reaccion, conf):
+    """Archivos de una sección, agrupados por columna, y si está procesada.
+
+    procesado = hay al menos una imagen/PDF (en secciones con columnas, en CADA
+    columna). 'archivos' son los mostrables sin columna (en secciones con columnas,
+    los que quedaron sueltos: "sin clasificar")."""
+    ruta_sub = os.path.join(ruta_reaccion, conf["subcarpeta"])
+    mostrables, otros = archivos_de_seccion(ruta_sub)
+    nombres_columnas = [c for c, _ in conf["columnas"]]
+    columnas = []
+    for col, titulo in conf["columnas"]:
+        propios = [a for a in mostrables if a["ruta"].startswith(col + "/")]
+        columnas.append({"columna": col, "titulo": titulo, "archivos": propios,
+                         "procesado": bool(propios),
+                         "existe": os.path.isdir(os.path.join(ruta_sub, col))})
+    sueltos = [a for a in mostrables if a["ruta"].split("/")[0] not in nombres_columnas
+               or "/" not in a["ruta"]]
+    otros = [o for o in otros if o.rstrip("/") not in nombres_columnas]
+    procesado = all(c["procesado"] for c in columnas) if columnas else bool(mostrables)
+    return {"subcarpeta": conf["subcarpeta"], "titulo": conf["titulo"],
+            "requiere_imagen": conf["requiere_imagen"], "existe": os.path.isdir(ruta_sub),
+            "procesado": procesado, "columnas": columnas, "archivos": sueltos, "otros": otros}
+
+
+def pendientes(secciones):
+    """Etiquetas de lo que falta exportar: ['RMN', 'CG-MS (espectro de masas)', ...]."""
+    faltan = []
+    for s in secciones:
+        if not s["requiere_imagen"] or s["procesado"]:
+            continue
+        sin = [c["titulo"].lower() for c in s["columnas"] if not c["procesado"]]
+        if s["columnas"] and len(sin) < len(s["columnas"]):
+            faltan.append("%s (%s)" % (s["titulo"], ", ".join(sin)))
+        else:
+            faltan.append(s["titulo"])
+    return faltan
+
+
+def secciones_de(ruta_reaccion):
+    return [resumen_seccion(ruta_reaccion, conf) for conf in config.SECCIONES_ARCHIVOS]
+
+
 def detalle_reaccion(base, carpeta):
     """Todo lo que muestra la página de detalle, o None si la reacción no existe."""
     ruta = carpeta_reaccion(base, carpeta)
@@ -166,13 +217,11 @@ def detalle_reaccion(base, carpeta):
         return None
     resumen = next((r for r in listar_reacciones(base) if r["carpeta"] == carpeta), None)
     datos = vf.leer_ficha(ruta, vf.Reporte(carpeta)) or {}
-    secciones = []
-    for sub, titulo in config.SECCIONES_ARCHIVOS:
-        mostrables, otros = archivos_de_seccion(os.path.join(ruta, sub))
-        secciones.append({"subcarpeta": sub, "titulo": titulo,
-                          "archivos": mostrables, "otros": otros})
+    secciones = secciones_de(ruta)
     return {
         "carpeta": carpeta,
+        "ruta": ruta,
+        "extensiones_subida": sorted(config.EXTENSIONES_SUBIDA),
         "ficha": a_json(datos),
         "calculo": calculos.estequiometria(datos),
         "imagen": resumen["imagen"] if resumen else "",
@@ -214,8 +263,44 @@ class Manejador(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(cuerpo)
 
-    def enviar_json(self, datos):
-        self.enviar(200, json.dumps(datos, ensure_ascii=False), "application/json; charset=utf-8")
+    def enviar_json(self, datos, codigo=200):
+        self.enviar(codigo, json.dumps(datos, ensure_ascii=False), "application/json; charset=utf-8")
+
+    def enviar_pagina(self, nombre):
+        """Entrega una página HTML con la clave secreta de esta sesión incrustada."""
+        try:
+            with io.open(os.path.join(CARPETA_WEB, nombre), "r", encoding="utf-8") as fh:
+                html = fh.read()
+        except (IOError, OSError):
+            self.error_texto(404, "No encontrado.")
+            return
+        html = html.replace("{{TOKEN}}", getattr(self.server, "token", ""))
+        self.enviar(200, html, ARCHIVOS_WEB[nombre])
+
+    def es_pedido_local(self):
+        """Rechaza pedidos que no vengan dirigidos a este servidor local
+        (protege contra páginas maliciosas que intenten usarlo vía DNS)."""
+        puerto = self.server.server_address[1]
+        if self.headers.get("Host", "") not in ("127.0.0.1:%d" % puerto, "localhost:%d" % puerto):
+            self.error_texto(403, "Acceso no permitido.")
+            return False
+        return True
+
+    def es_pedido_autorizado(self):
+        """Para acciones (subir, abrir carpeta): local, desde esta misma página y con la clave."""
+        if not self.es_pedido_local():
+            return False
+        puerto = self.server.server_address[1]
+        origen = self.headers.get("Origin")
+        if origen is not None and origen not in ("http://127.0.0.1:%d" % puerto,
+                                                  "http://localhost:%d" % puerto):
+            self.enviar_json({"ok": False, "motivo": "Pedido desde otra página: rechazado."}, 403)
+            return False
+        token = getattr(self.server, "token", "")
+        if not token or not hmac.compare_digest(self.headers.get("X-Token", ""), token):
+            self.enviar_json({"ok": False, "motivo": "Clave de sesión incorrecta. Recargá la página."}, 403)
+            return False
+        return True
 
     def error_texto(self, codigo, mensaje):
         self.enviar(codigo, mensaje, "text/plain; charset=utf-8")
@@ -232,11 +317,7 @@ class Manejador(BaseHTTPRequestHandler):
     # --- pedidos ------------------------------------------------------------
 
     def do_GET(self):
-        # Rechaza pedidos que no vengan dirigidos a este servidor local
-        # (protege contra páginas maliciosas que intenten usarlo vía DNS).
-        puerto = self.server.server_address[1]
-        if self.headers.get("Host", "") not in ("127.0.0.1:%d" % puerto, "localhost:%d" % puerto):
-            self.error_texto(403, "Acceso no permitido.")
+        if not self.es_pedido_local():
             return
 
         direccion = urlparse(self.path)
@@ -244,11 +325,14 @@ class Manejador(BaseHTTPRequestHandler):
         consulta = parse_qs(direccion.query)
 
         if not partes:
-            self.enviar_archivo(os.path.join(CARPETA_WEB, "index.html"), ARCHIVOS_WEB["index.html"])
+            self.enviar_pagina("index.html")
         elif partes == ["reaccion"]:
-            self.enviar_archivo(os.path.join(CARPETA_WEB, "detalle.html"), ARCHIVOS_WEB["detalle.html"])
+            self.enviar_pagina("detalle.html")
         elif len(partes) == 2 and partes[0] == "web" and partes[1] in ARCHIVOS_WEB:
-            self.enviar_archivo(os.path.join(CARPETA_WEB, partes[1]), ARCHIVOS_WEB[partes[1]])
+            if partes[1].endswith(".html"):
+                self.enviar_pagina(partes[1])
+            else:
+                self.enviar_archivo(os.path.join(CARPETA_WEB, partes[1]), ARCHIVOS_WEB[partes[1]])
         elif partes == ["api", "reacciones"]:
             self.enviar_json({"carpeta": os.path.basename(self.server.base),
                               "reacciones": listar_reacciones(self.server.base)})
@@ -294,10 +378,105 @@ class Manejador(BaseHTTPRequestHandler):
             return
         self.enviar_archivo(ruta, "image/png")
 
-    def do_POST(self):
-        self.error_texto(405, "Este servidor es de solo lectura.")
+    # --- acciones (POST) -----------------------------------------------------
 
-    do_PUT = do_DELETE = do_PATCH = do_POST
+    def do_POST(self):
+        if not self.es_pedido_autorizado():
+            return
+        direccion = urlparse(self.path)
+        partes = [p for p in unquote(direccion.path).split("/") if p]
+        consulta = parse_qs(direccion.query)
+        carpeta = (consulta.get("c") or [""])[0]
+        seccion = (consulta.get("s") or [""])[0]
+        columna = (consulta.get("col") or [""])[0]
+        if partes == ["api", "subir"]:
+            self.subir_archivo(carpeta, seccion, columna)
+        elif partes == ["api", "abrir-carpeta"]:
+            self.abrir_carpeta(carpeta, seccion)
+        else:
+            self.enviar_json({"ok": False, "motivo": "Acción desconocida."}, 404)
+
+    def subir_archivo(self, carpeta, seccion, columna=""):
+        """Agrega un archivo de espectros a una reacción existente (ver subidas.py)."""
+        nombre_original = unquote(self.headers.get("X-Nombre", ""))
+        try:
+            if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/octet-stream":
+                raise subidas.Rechazo("Formato de envío incorrecto.")
+            ruta_reaccion = carpeta_reaccion(self.server.base, carpeta)
+            if ruta_reaccion is None or not os.path.isfile(os.path.join(ruta_reaccion, "ficha.yaml")):
+                self.enviar_json({"ok": False, "motivo": "No existe la reacción '%s'." % carpeta}, 404)
+                return
+            base, ext = subidas.separar_nombre(nombre_original)
+            destino = subidas.subcarpeta_destino(ext, seccion, columna)
+            try:
+                largo = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                raise subidas.Rechazo("Falta el tamaño del archivo.")
+            if largo <= 0:
+                raise subidas.Rechazo("El archivo está vacío.")
+            if largo > subidas.TAMANO_MAXIMO:
+                self.close_connection = True       # no se lee el resto del envío
+                self.enviar_json({"ok": False, "motivo": "El archivo supera el máximo de %d MB."
+                                  % config.TAMANO_MAXIMO_MB}, 413)
+                return
+            inicio = self.rfile.read(min(largo, subidas.BYTES_A_REVISAR))
+            subidas.revisar_contenido(ext, inicio)
+            carpeta_destino = os.path.join(ruta_reaccion, *destino.split("/"))
+            if not dentro_de(carpeta_destino, ruta_reaccion):
+                raise subidas.Rechazo("Destino no permitido.")
+            ruta = subidas.guardar(carpeta_destino, subidas.nombre_seguro(base, ext),
+                                   inicio, self.rfile.read, largo)
+        except subidas.Rechazo as exc:
+            self.close_connection = True
+            sys.stderr.write("  Subida RECHAZADA (%s / %s): %s\n" % (carpeta, nombre_original, exc))
+            self.enviar_json({"ok": False, "motivo": str(exc)}, 400)
+            return
+        except OSError as exc:
+            self.close_connection = True
+            self.enviar_json({"ok": False, "motivo": "No se pudo guardar: %s" % exc}, 500)
+            return
+        guardado = os.path.relpath(ruta, ruta_reaccion).replace(os.sep, "/")
+        sys.stderr.write("  Subida GUARDADA: %s/%s\n" % (carpeta, guardado))
+        respuesta = {"ok": True, "guardado_como": guardado}
+        pedido = seccion + ("/" + columna if columna else "")
+        if destino != pedido:
+            respuesta["aviso"] = "Los archivos %s se guardan siempre en %s/." % (ext, destino)
+        self.enviar_json(respuesta)
+
+    def abrir_carpeta(self, carpeta, seccion):
+        """Abre en el Explorador la carpeta de la reacción o una de sus subcarpetas.
+        Solo carpetas: nunca abre ni ejecuta archivos."""
+        ruta_reaccion = carpeta_reaccion(self.server.base, carpeta)
+        if ruta_reaccion is None:
+            self.enviar_json({"ok": False, "motivo": "No existe la reacción '%s'." % carpeta}, 404)
+            return
+        ruta = ruta_reaccion
+        if seccion:
+            if seccion not in config.SUBCARPETAS:
+                self.enviar_json({"ok": False, "motivo": "La sección '%s' no existe." % seccion}, 400)
+                return
+            ruta = os.path.join(ruta_reaccion, seccion)
+        if not dentro_de(ruta, ruta_reaccion) or not os.path.isdir(ruta):
+            self.enviar_json({"ok": False, "motivo": "La carpeta todavía no existe."}, 404)
+            return
+        try:
+            abrir_en_explorador(ruta)
+        except OSError as exc:
+            self.enviar_json({"ok": False, "motivo": "No se pudo abrir: %s" % exc}, 500)
+            return
+        self.enviar_json({"ok": True})
+
+    def no_permitido(self):
+        self.error_texto(405, "Operación no permitida.")
+
+    do_PUT = do_DELETE = do_PATCH = no_permitido
+
+
+def abrir_en_explorador(ruta):
+    """Abre una CARPETA en el Explorador de Windows."""
+    if not os.path.isdir(ruta):
+        raise OSError("no es una carpeta")
+    os.startfile(ruta)   # en Windows, una carpeta se abre en el Explorador
 
 
 def main():
@@ -320,6 +499,7 @@ def main():
         print("¿Ya hay otro servidor abierto? Cerralo e intentá de nuevo.")
         return 1
     servidor.base = base
+    servidor.token = secrets.token_urlsafe(32)   # clave de esta sesión, para subir/abrir
 
     url = "http://%s:%d" % (HOST, PUERTO)
     print("=== Visualizador de reacciones ===")

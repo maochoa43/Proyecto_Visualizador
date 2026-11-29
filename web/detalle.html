@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="token" content="{{TOKEN}}">
   <title>Reacción</title>
   <link rel="stylesheet" href="/web/estilo.css">
 </head>
@@ -36,6 +37,16 @@
             <tbody id="condiciones"></tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Carpeta de la reacción</h2>
+      <p class="ruta"><code id="ruta"></code></p>
+      <div class="acciones">
+        <button type="button" id="abrir-carpeta">Abrir carpeta</button>
+        <button type="button" id="copiar-ruta">Copiar ruta</button>
+        <span id="estado-carpeta" class="estado-accion"></span>
       </div>
     </section>
 

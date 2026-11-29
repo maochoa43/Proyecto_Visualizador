@@ -57,8 +57,11 @@ class Servidor(unittest.TestCase):
     def test_host_ajeno_rechazado(self):
         self.assertEqual(self.pedir("/api/reacciones", host="malicioso.com")[0], 403)
 
-    def test_solo_lectura(self):
-        for metodo in ("POST", "PUT", "DELETE"):
+    def test_sin_clave_no_hay_acciones(self):
+        # POST exige la clave de sesión (este servidor de prueba no tiene ninguna).
+        self.assertEqual(self.pedir("/api/subir", metodo="POST")[0], 403)
+        self.assertEqual(self.pedir("/api/abrir-carpeta", metodo="POST")[0], 403)
+        for metodo in ("PUT", "DELETE"):
             self.assertEqual(self.pedir("/api/reacciones", metodo=metodo)[0], 405, metodo)
 
 
