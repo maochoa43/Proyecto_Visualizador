@@ -15,8 +15,6 @@ de `Reacciones/` con su código (por ejemplo `MAO-I-01_bromacion-acetofenona/`),
 | Cargar una reacción nueva | `nueva.bat`, o el botón **+ Añadir entrada** de la lista |
 | Revisar que las fichas estén bien | `validar.bat` |
 
-En `accesos_directos/` hay accesos con ícono para arrastrar al Escritorio.
-
 ### Cargar una reacción (nueva.bat)
 Pregunta la plantilla de dibujo y después los datos uno por uno: cuaderno (números
 romanos), código (sugiere el siguiente libre), descripción, nombre, fecha, producto,
@@ -55,13 +53,3 @@ CO2, O2), temperatura, tiempo, rendimiento, estado y comentario.
 `Reacciones/` no se sube a GitHub. Para respaldar, usar **Takeout (.zip)** en la lista y
 guardar el .zip en un disco externo o una carpeta en la nube.
 
-## Guardar cambios del código en GitHub
-En la terminal de esta carpeta, agregando solo los archivos que cambiaron:
-
-```
-git add archivo1 archivo2
-git commit -m "texto corto que describe el cambio"
-git push
-```
-
-Repositorio privado: https://github.com/maochoa43/Proyecto_Visualizador
