@@ -9,6 +9,9 @@ venv/
 Reacciones/
 Reacciones_prueba/
 
+# Carpeta temporal de las pruebas automáticas de subida de archivos
+pruebas/_subidas_tmp/
+
 # Archivos de Windows / del sistema
 Thumbs.db
 desktop.ini

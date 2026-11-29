@@ -1,0 +1,10 @@
+# Archivos binarios: git no debe tocarles los saltos de línea (los dañaría).
+*.pdf   binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.mnova binary
+*.qgd   binary
+# Datos crudos de Bruker (RMN)
+fid     binary
+ser     binary
